@@ -8,35 +8,16 @@ interface Toast {
 }
 
 interface UIState {
-  sidebarCollapsed: boolean
-  sidebarMobileOpen: boolean
   loading: boolean
   toasts: Toast[]
-  toggleSidebar: () => void
-  setSidebarCollapsed: (collapsed: boolean) => void
-  setSidebarMobileOpen: (open: boolean) => void
   setLoading: (loading: boolean) => void
   addToast: (toast: Omit<Toast, 'id'>) => void
   removeToast: (id: string) => void
 }
 
 export const useUIStore = create<UIState>((set) => ({
-  sidebarCollapsed: false,
-  sidebarMobileOpen: false,
   loading: false,
   toasts: [],
-
-  toggleSidebar: () => {
-    set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed }))
-  },
-
-  setSidebarCollapsed: (collapsed) => {
-    set({ sidebarCollapsed: collapsed })
-  },
-
-  setSidebarMobileOpen: (open) => {
-    set({ sidebarMobileOpen: open })
-  },
 
   setLoading: (loading) => {
     set({ loading })
