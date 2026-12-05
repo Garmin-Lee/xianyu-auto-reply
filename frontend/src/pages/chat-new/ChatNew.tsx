@@ -1192,7 +1192,7 @@ export function ChatNew() {
   ]
 
   return (
-    <div className="flex flex-col h-[calc(100vh-120px)]">
+    <div className="flex flex-col chat-page-h">
       {/* 手机端顶部 Tab 切换栏（桌面端隐藏） */}
       <div className="md:hidden mb-2 flex bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 overflow-hidden">
         {tabItems.map((item) => {

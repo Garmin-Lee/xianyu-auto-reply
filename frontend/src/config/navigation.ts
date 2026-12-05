@@ -6,6 +6,7 @@ import {
   Bell,
   BellOff,
   BookOpen,
+  Bot,
   Database,
   FileText,
   Filter,
@@ -15,7 +16,6 @@ import {
   Key,
   Layers,
   LayoutDashboard,
-  LineChart,
   LogIn,
   Mail,
   MapPin,
@@ -72,14 +72,8 @@ export function isNavGroup(entry: NavEntry): entry is NavGroup {
 
 export const mainNavItems: NavEntry[] = [
   { key: 'dashboard', icon: LayoutDashboard, label: '仪表盘', path: '/dashboard' },
-  {
-    key: 'data-analysis',
-    icon: BarChart3,
-    label: '数据分析',
-    children: [
-      { key: 'data-overview', icon: LineChart, label: '数据总览', path: '/data-analysis/overview' },
-    ],
-  },
+  // 数据分析下面只有数据总览一页：不做成可展开的分组，点「数据分析」直接打开数据总览
+  { key: 'data-analysis', icon: BarChart3, label: '数据分析', path: '/data-analysis/overview' },
   { key: 'accounts', icon: Users, label: '账号管理', path: '/accounts' },
   { key: 'online-chat-new', icon: MessageSquare, label: '在线聊天', path: '/online-chat-new' },
   { key: 'items', icon: Package, label: '商品管理', path: '/items' },
@@ -295,4 +289,109 @@ export function getMenuAccessFallbackPath(hiddenMenuKeys: string[], isAdmin: boo
 
   const visibleBottom = bottomNavItems.find((item) => !hiddenMenuKeys.includes(item.key) && !forcedHiddenMenuKeys.includes(item.key))
   return visibleBottom?.path || '/dashboard'
+}
+
+// ==================== 左栏分区（参照「不背公式」电脑端：图标左栏 + 第二栏目录 + 右边正文） ====================
+// 左栏每个图标是一个分区；分区里只有一页时点图标直接打开那一页、没有第二栏，
+// 有多页时第二栏列出这些页（可以分组，组名是灰色小标题）。条目按 key 引用上面的菜单，
+// 引用到分组（如商品发布）时展开成它的子菜单；看不到的菜单自动跳过，分区里一页都没有就不显示。
+
+export interface RailCatalogGroup {
+  label?: string
+  items: NavItem[]
+}
+
+export interface RailSection {
+  key: string
+  label: string
+  icon: React.ElementType
+  /** 放在左栏底部（设置） */
+  bottom?: boolean
+  groups: RailCatalogGroup[]
+  /** 所有页面（按目录顺序） */
+  items: NavItem[]
+}
+
+interface RailSectionDef {
+  key: string
+  label: string
+  icon: React.ElementType
+  bottom?: boolean
+  groups: Array<{ label?: string; keys: string[] }>
+}
+
+const RAIL_SECTION_DEFS: RailSectionDef[] = [
+  { key: 'dashboard', label: '仪表盘', icon: LayoutDashboard, groups: [{ keys: ['dashboard'] }] },
+  { key: 'data-analysis', label: '数据分析', icon: BarChart3, groups: [{ keys: ['data-analysis'] }] },
+  { key: 'accounts', label: '账号管理', icon: Users, groups: [{ keys: ['accounts'] }] },
+  { key: 'online-chat-new', label: '在线聊天', icon: MessageSquare, groups: [{ keys: ['online-chat-new'] }] },
+  { key: 'trade', label: '商品与订单', icon: Package, groups: [{ keys: ['items', 'cards', 'orders'] }] },
+  { key: 'product-publish', label: '商品发布', icon: Store, groups: [{ keys: ['product-publish'] }] },
+  { key: 'product-monitor', label: '商品监控', icon: PackageSearch, groups: [{ keys: ['product-monitor'] }] },
+  { key: 'reply', label: '自动回复', icon: Bot, groups: [{ keys: ['keywords', 'message-filters', 'blacklist'] }] },
+  { key: 'notify', label: '通知', icon: Bell, groups: [{ keys: ['notification-channels', 'message-notifications'] }] },
+  {
+    key: 'logs',
+    label: '日志',
+    icon: ScrollText,
+    groups: [
+      { label: '业务日志', keys: ['message-logs', 'risk-logs'] },
+      { label: '系统日志', keys: ['admin-logs'] },
+    ],
+  },
+  {
+    key: 'settings-center',
+    label: '设置',
+    icon: Settings,
+    bottom: true,
+    groups: [
+      { keys: ['personal-settings', 'settings', 'admin-scheduled-tasks'] },
+      { label: '帮助', keys: ['tutorial', 'disclaimer', 'about'] },
+    ],
+  },
+]
+
+/** 子菜单的名字在分区目录里更短一点（分区标题已经说明了是哪一类） */
+const CATALOG_LABELS: Record<string, string> = {
+  'product-monitor-listing': '监控商品',
+}
+
+export function buildRailSections(visibleEntries: NavEntry[], visibleBottomItems: NavItem[]): RailSection[] {
+  const byKey = new Map<string, NavEntry>()
+  for (const entry of [...visibleEntries, ...visibleBottomItems]) byKey.set(entry.key, entry)
+
+  const sections: RailSection[] = []
+  for (const def of RAIL_SECTION_DEFS) {
+    const groups: RailCatalogGroup[] = []
+    for (const g of def.groups) {
+      const items: NavItem[] = []
+      for (const key of g.keys) {
+        const entry = byKey.get(key)
+        if (!entry) continue
+        if (isNavGroup(entry)) {
+          items.push(...entry.children.map((c) => ({ ...c, label: CATALOG_LABELS[c.key] || c.label })))
+        } else {
+          items.push(entry)
+        }
+      }
+      if (items.length) groups.push({ label: g.label, items })
+    }
+    const items = groups.flatMap((g) => g.items)
+    if (!items.length) continue
+    sections.push({ key: def.key, label: def.label, icon: def.icon, bottom: def.bottom, groups, items })
+  }
+  return sections
+}
+
+/** 当前地址属于哪个分区、哪一页（最长前缀匹配，详情页如 /admin/rate-batches/12 归到列表页） */
+export function findRailLocation(sections: RailSection[], path: string): { section: RailSection; item: NavItem } | null {
+  const parentKey = Object.entries(routeParentKeyMap).find(([routePath]) => matchesPath(path, routePath))?.[1]
+  let best: { section: RailSection; item: NavItem } | null = null
+  for (const section of sections) {
+    for (const item of section.items) {
+      const hit = parentKey ? item.key === parentKey : matchesPath(path, item.path)
+      if (hit && (!best || item.path.length > best.item.path.length)) best = { section, item }
+    }
+  }
+  return best
 }
