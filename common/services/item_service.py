@@ -1115,21 +1115,26 @@ class ItemService:
             select(XYAccount.id).where(XYAccount.id.in_(account_pks))
         )
         existing_pks = {row[0] for row in existing_rows.all()}
-        if existing_pks:
+        orphans = [it for it in items if it.account_pk not in existing_pks]
+        live_items = [it for it in items if it.account_pk in existing_pks]
+        if not orphans:
             # 商品所属账号仍存在 → 不允许脱离账号删除，要求指定账号
             return "account_required"
 
-        # 全部为孤儿商品（账号已删除）→ 按 item_id 删除，并清理卡券关联
+        # 只删孤儿记录（账号已删除）。同一商品ID可能同时挂在仍存在的账号下（换号后重新获取商品），
+        # 这些在用的记录必须保留。
+        # 卡券关联按 (owner, item_id) 记录、不区分账号：同 owner 下还有在用记录时保留关联，避免误删在用商品的卡券绑定。
         matcher = CardMatcher(self.session)
         rel_count = 0
-        for item_owner_id in {it.owner_id for it in items}:
+        live_owner_ids = {it.owner_id for it in live_items}
+        for item_owner_id in {it.owner_id for it in orphans} - live_owner_ids:
             rel_count += await matcher.delete_relations_by_item_id(item_id, item_owner_id)
         if rel_count > 0:
             logger.info(f"删除孤儿商品 {item_id} 的 {rel_count} 条卡券关联记录")
-        for it in items:
+        for it in orphans:
             await self.session.delete(it)
         await self.session.commit()
-        logger.info(f"已删除孤儿商品 {item_id}（所属账号已不存在），共 {len(items)} 条记录")
+        logger.info(f"已删除孤儿商品 {item_id}（所属账号已不存在），共 {len(orphans)} 条记录")
         return "ok"
 
     async def delete_many(self, account: XYAccount, item_ids: list[str]) -> int:

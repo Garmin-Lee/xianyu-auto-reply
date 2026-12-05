@@ -85,7 +85,6 @@ export const mainNavItems: NavEntry[] = [
   { key: 'items', icon: Package, label: '商品管理', path: '/items' },
   { key: 'cards', icon: Ticket, label: '卡券管理', path: '/cards' },
   { key: 'orders', icon: ShoppingCart, label: '订单管理', path: '/orders' },
-  { key: 'distribution-card-pickup', icon: Ticket, label: '分销卡券', path: '/distribution/card-pickup' },
   {
     key: 'product-publish',
     icon: Store,

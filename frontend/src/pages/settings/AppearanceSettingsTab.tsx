@@ -1,4 +1,4 @@
-/** 界面与文案设置 Tab（主题色固定为 #FEFA02，不再提供主题色 / 字体 / 底部 HTML 设置）。 */
+/** 界面与文案设置 Tab（主题色固定为 #FFE60F，不再提供主题色 / 字体 / 底部 HTML 设置）。 */
 import type {
   DisclaimerSettings,
   LoginBrandingSettings,

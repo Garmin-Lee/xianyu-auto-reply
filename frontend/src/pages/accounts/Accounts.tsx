@@ -140,6 +140,7 @@ export function Accounts() {
   const [defaultReplyImage, setDefaultReplyImage] = useState('')
   const [defaultReplyEnabled, setDefaultReplyEnabled] = useState(false)
   const [defaultReplyOnce, setDefaultReplyOnce] = useState(false)
+  const [defaultReplySkipOrdered, setDefaultReplySkipOrdered] = useState(false)
   const [defaultReplyType, setDefaultReplyType] = useState<DefaultReplyType>('text')
   const [defaultReplyApiUrl, setDefaultReplyApiUrl] = useState('')
   const [defaultReplyApiTimeout, setDefaultReplyApiTimeout] = useState(80)
@@ -1145,6 +1146,7 @@ export function Accounts() {
     setDefaultReplyImage('')
     setDefaultReplyEnabled(false)
     setDefaultReplyOnce(false)
+    setDefaultReplySkipOrdered(false)
     setDefaultReplyType('text')
     setDefaultReplyApiUrl('')
     setDefaultReplyApiTimeout(80)
@@ -1158,6 +1160,7 @@ export function Accounts() {
       setDefaultReplyImage(result.reply_image || '')
       setDefaultReplyEnabled(result.enabled || false)
       setDefaultReplyOnce(result.reply_once || false)
+      setDefaultReplySkipOrdered(result.skip_ordered_buyer || false)
       setDefaultReplyType(normalizeDefaultReplyType(result.reply_type))
       setDefaultReplyApiUrl(result.api_url || '')
       setDefaultReplyApiTimeout(result.api_timeout || 80)
@@ -1208,7 +1211,8 @@ export function Accounts() {
         defaultReplyType,
         defaultReplyApiUrl,
         defaultReplyApiTimeout,
-        { ...defaultReplyLocation, location_title: defaultReplyLocation.location_title.trim() || DEFAULT_LOCATION_TITLE }
+        { ...defaultReplyLocation, location_title: defaultReplyLocation.location_title.trim() || DEFAULT_LOCATION_TITLE },
+        defaultReplySkipOrdered
       )
       if (result.success) {
         addToast({ type: 'success', message: '默认回复已保存' })
@@ -3361,6 +3365,26 @@ export function Accounts() {
                   <span
                     className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
                       defaultReplyOnce ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+              {/* 已下单买家不回复 */}
+              <div className="flex items-center justify-between py-3 border-b border-slate-100 dark:border-slate-700">
+                <div>
+                  <p className="font-medium text-slate-900 dark:text-slate-100">已下单买家不回复</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">开启后，买家在当前咨询的商品上已有订单（含待付款）时不发送默认回复，只回复还没下单的咨询买家</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDefaultReplySkipOrdered(!defaultReplySkipOrdered)}
+                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                    defaultReplySkipOrdered ? 'bg-blue-600' : 'bg-slate-300 dark:bg-slate-600'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                      defaultReplySkipOrdered ? 'translate-x-6' : 'translate-x-1'
                     }`}
                   />
                 </button>

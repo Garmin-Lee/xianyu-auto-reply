@@ -66,7 +66,6 @@ const routeTitles: Record<string, string> = {
   '/about': '关于',
   '/personal-settings': '个人设置',
   '/cards': '卡券管理',
-  '/distribution/card-pickup': '分销卡券',
   '/accounts/shared-scan': '共享扫码登录',
   '/shared-scan': '共享扫码登录',
   '/product-publish/materials': '素材库',

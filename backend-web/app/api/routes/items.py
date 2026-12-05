@@ -222,6 +222,7 @@ class ItemDefaultReplyRequest(PydanticBaseModel):
     reply_image: str = ""
     enabled: bool = True
     reply_once: bool = False
+    skip_ordered_buyer: bool = False  # 已下单买家不回复
     reply_type: str = "text"  # text-文本(可附带图片)，api-接口，external_contact-站外联系方式
     api_url: str = ""
     api_timeout: int = 80
@@ -269,6 +270,7 @@ async def get_item_default_reply(
                     "location_latitude": reply_config.get("location_latitude", ""),
                     "location_title": reply_config.get("location_title", ""),
                     "location_subtitle": reply_config.get("location_subtitle", ""),
+                    "skip_ordered_buyer": reply_config.get("skip_ordered_buyer", False),
                 }
             )
         else:
@@ -289,6 +291,7 @@ async def get_item_default_reply(
                     "location_latitude": "",
                     "location_title": "",
                     "location_subtitle": "",
+                    "skip_ordered_buyer": False,
                 }
             )
     except Exception as e:
@@ -357,6 +360,7 @@ async def save_item_default_reply(
             location_latitude=payload.location_latitude,
             location_title=payload.location_title,
             location_subtitle=payload.location_subtitle,
+            skip_ordered_buyer=payload.skip_ordered_buyer,
         )
         
         if success:
@@ -445,6 +449,7 @@ class BatchItemDefaultReplyRequest(PydanticBaseModel):
     reply_image: str = ""
     enabled: bool = True
     reply_once: bool = False
+    skip_ordered_buyer: bool = False  # 已下单买家不回复
     reply_type: str = "text"  # text-文本(可附带图片)，api-接口，external_contact-站外联系方式
     api_url: str = ""
     api_timeout: int = 80
@@ -550,6 +555,7 @@ async def batch_save_item_default_reply(
             location_latitude=payload.location_latitude,
             location_title=payload.location_title,
             location_subtitle=payload.location_subtitle,
+            skip_ordered_buyer=payload.skip_ordered_buyer,
         ),
         action_verb="保存",
         subject="默认回复",

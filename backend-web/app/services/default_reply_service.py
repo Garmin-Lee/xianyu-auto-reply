@@ -1,4 +1,4 @@
-﻿"""默认回复服务"""
+"""默认回复服务"""
 from __future__ import annotations
 
 from typing import Any, Dict, Optional
@@ -38,6 +38,7 @@ class DefaultReplyService:
             "location_title": reply.location_title or "",
             "location_subtitle": reply.location_subtitle or "",
             "reply_once": reply.reply_once,
+            "skip_ordered_buyer": bool(getattr(reply, "skip_ordered_buyer", False)),
         }
 
     async def save_default_reply(
@@ -55,6 +56,7 @@ class DefaultReplyService:
         location_latitude: str = "",
         location_title: str = "",
         location_subtitle: str = "",
+        skip_ordered_buyer: bool = False,
     ) -> bool:
         """保存默认回复设置（账号级别，item_id为空）"""
         stmt = select(DefaultReply).where(
@@ -77,6 +79,7 @@ class DefaultReplyService:
             reply.location_title = location_title
             reply.location_subtitle = location_subtitle
             reply.reply_once = reply_once
+            reply.skip_ordered_buyer = skip_ordered_buyer
         else:
             reply = DefaultReply(
                 account_id=account_id,
@@ -93,6 +96,7 @@ class DefaultReplyService:
                 location_title=location_title,
                 location_subtitle=location_subtitle,
                 reply_once=reply_once,
+                skip_ordered_buyer=skip_ordered_buyer,
             )
             self.session.add(reply)
 
@@ -132,6 +136,7 @@ class DefaultReplyService:
                 "location_title": reply.location_title or "",
                 "location_subtitle": reply.location_subtitle or "",
                 "reply_once": reply.reply_once,
+                "skip_ordered_buyer": bool(getattr(reply, "skip_ordered_buyer", False)),
             }
             for reply in replies
         }
@@ -190,6 +195,7 @@ class DefaultReplyService:
             "location_title": reply.location_title or "",
             "location_subtitle": reply.location_subtitle or "",
             "reply_once": reply.reply_once,
+            "skip_ordered_buyer": bool(getattr(reply, "skip_ordered_buyer", False)),
             "item_id": reply.item_id,
         }
 
@@ -209,6 +215,7 @@ class DefaultReplyService:
         location_latitude: str = "",
         location_title: str = "",
         location_subtitle: str = "",
+        skip_ordered_buyer: bool = False,
     ) -> bool:
         """保存商品级别的默认回复设置"""
         stmt = select(DefaultReply).where(
@@ -231,6 +238,7 @@ class DefaultReplyService:
             reply.location_title = location_title
             reply.location_subtitle = location_subtitle
             reply.reply_once = reply_once
+            reply.skip_ordered_buyer = skip_ordered_buyer
         else:
             reply = DefaultReply(
                 account_id=account_id,
@@ -247,6 +255,7 @@ class DefaultReplyService:
                 location_title=location_title,
                 location_subtitle=location_subtitle,
                 reply_once=reply_once,
+                skip_ordered_buyer=skip_ordered_buyer,
             )
             self.session.add(reply)
 

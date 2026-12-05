@@ -768,6 +768,7 @@ class DatabaseInitializer:
                 location_title VARCHAR(128) DEFAULT NULL COMMENT '站外联系方式位置标题',
                 location_subtitle VARCHAR(255) DEFAULT NULL COMMENT '站外联系方式位置副标题',
                 reply_once TINYINT(1) DEFAULT 0 COMMENT '只回复一次',
+                skip_ordered_buyer TINYINT(1) NOT NULL DEFAULT 0 COMMENT '已下单买家不回复',
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
                 updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
                 INDEX idx_account_id (account_id),
@@ -2290,6 +2291,7 @@ class DatabaseInitializer:
             ("location_latitude", "VARCHAR(32) DEFAULT NULL COMMENT '站外联系方式纬度'", "location_longitude"),
             ("location_title", "VARCHAR(128) DEFAULT NULL COMMENT '站外联系方式位置标题'", "location_latitude"),
             ("location_subtitle", "VARCHAR(255) DEFAULT NULL COMMENT '站外联系方式位置副标题'", "location_title"),
+            ("skip_ordered_buyer", "TINYINT(1) NOT NULL DEFAULT 0 COMMENT '已下单买家不回复'", "reply_once"),
         ],
         "xy_default_reply_records": [
             ("item_id", "VARCHAR(64) DEFAULT NULL COMMENT '商品ID'", "account_id"),
