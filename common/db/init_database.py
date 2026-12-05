@@ -262,7 +262,7 @@ class DatabaseInitializer:
         ),
         (
             "auth.footer_ad_html",
-            "© 2026 划算云服务器 ·<a href=\"http://www.hsykj.com\" target=\"_BLANK\">www.hsykj.com</a>",
+            "",
             "登录页和注册页底部广告 HTML",
         ),
         (
@@ -4011,7 +4011,15 @@ class DatabaseInitializer:
                         )
                     except Exception as e:
                         logger.warning(f"设置 {key} 插入失败: {e}")
-                
+
+                # 去广告：清掉旧版本写入的默认登录页底部广告（管理员自己改过的内容不动）
+                await session.execute(
+                    text("""
+                        UPDATE xy_system_settings SET value = '', updated_at = NOW()
+                        WHERE `key` = 'auth.footer_ad_html' AND value LIKE '%hsykj.com%'
+                    """)
+                )
+
                 await session.commit()
                 logger.info(f"✓ 系统设置初始化完成，共 {len(self.DEFAULT_SETTINGS)} 项")
                 

@@ -4,35 +4,14 @@
 
 主系统负责账号管理、消息收发、自动回复、自动发货、商品发布与后台管理；`promotion` 子项目负责返佣账号、选品规则、素材库、发布规则、删除规则和相关修复任务。
 
-## 演示网站，注册即可直接使用
+## 去广告版说明
 
+本仓库 fork 自 [zhinianboke/xianyu-auto-reply](https://github.com/zhinianboke/xianyu-auto-reply)，在原项目基础上去掉了广告相关内容：
 
-[https://xy.zhinianboke.com/](https://xy.zhinianboke.com/)
-
-
-
-## 🔴 说明
-
-> **🔴 诚邀各位开发者提交pr，完善系统**
->
-> **🔴 承接各类项目定制，各类项目均可，有需要可联系，另外我菜，不一定都会**
-
-## 🔴 最新源码地址(建议转存)
-
-> 🔴 我用夸克网盘给你分享了「自动发货」，点击链接或复制整段内容，打开「夸克网盘APP」即可获取。
-> 
-> 🔴 /~79313YhCQU~:/
-> 
-> 🔴 **链接：https://pan.quark.cn/s/af567356cba7**
-
-## 交流群
-
-| 微信群 | QQ群 | 微信公众号 | Telegram | 赞赏支持 |
-|:---:|:---:|:---:|:---:|:---:|
-| ![微信群](https://xy.zhinianboke.com/static/qrcode/wechat-group.png) | ![QQ群](https://xy.zhinianboke.com/static/qrcode/qq-group.jpg) | ![微信公众号](https://xy.zhinianboke.com/static/qrcode/wechat-official-group.jpg) | ![Telegram](https://xy.zhinianboke.com/static/qrcode/telegram-group.png) | ![赞赏支持](https://xy.zhinianboke.com/static/qrcode/reward-group.png) |
-| 扫码加好友拉微信交流群 | 扫码加入QQ交流群 | 关注公众号发送"最新源码"获取最新代码 | 扫码加入Telegram群 | 如果觉得好用，请作者喝杯咖啡 |
-
-如群二维码过期，请关注公众号获取最新群链接。
+- 不再从作者官方服务器拉取广告、公告和弹窗公告（后端固定关闭，`.env` 配置无效）
+- 去掉首页广告页、仪表盘广告位、登录/注册页底部的云服务器广告
+- 去掉「广告申请」「广告管理」「广告费用」菜单与页面
+- 去掉关于页的交流群 / 公众号 / Telegram / 赞赏二维码、网盘链接，以及公开导航里的「获取源码」「获取本地版」「在线安装」等推广入口
 
 ---
 
@@ -55,7 +34,7 @@
 | 安全设置 | 注册与登录限流、账号锁定、邮箱后缀及 IP 限制 |
 | 定时任务 | 系统任务间隔配置、启停、手动执行及安全频率检查 |
 | 日志查询 | 注册、登录、邮件、安全、回复、发货、发布与风控日志（安全日志自动保留最近 20 天） |
-| 系统管理 | 系统设置、公告、反馈、广告管理与支付充值 |
+| 系统管理 | 系统设置、公告、反馈与支付充值 |
 | 服务维护 | 使用管理员分销秘钥查询服务状态、在线账号与全局总数，以及重启三个后端服务 |
 | 仪表盘 | 管理员全局、今日及本人统计按查询来源独立加载，提供订单金额趋势 |
 | 远程接口 | Token 远程获取、账号查询、Cookie 同步、商品发布、订单及消息日志查询 |

@@ -7,7 +7,6 @@ import { getPaymentConfigOptions, type PaymentOption } from '@/api/payment'
 import type { PaymentChannel, SystemSettings } from '@/types'
 import { useUIStore } from '@/store/uiStore'
 import { getApiErrorMessage } from '@/utils/apiError'
-import { AdPriceSettingsCard } from './AdPriceSettingsCard'
 import type { SetSystemSettings } from './settingsTypes'
 
 interface PaymentSettingsTabProps {
@@ -65,7 +64,7 @@ export function PaymentSettingsTab(props: PaymentSettingsTabProps) {
                 </label>
               ))}
             </div>
-            <Hint>余额充值和广告付款都会使用当前启用的支付渠道。</Hint>
+            <Hint>余额充值会使用当前启用的支付渠道。</Hint>
           </div>
 
           {channel === 'alipay' ? <AlipayFields settings={settings} update={update} /> : (
@@ -94,7 +93,6 @@ export function PaymentSettingsTab(props: PaymentSettingsTabProps) {
         </div>
       </div>
 
-      <AdPriceSettingsCard settings={settings} saving={props.adPriceSaving} onChange={(key, value) => update(key, value)} onSave={props.onAdPriceSave} />
       <WithdrawCard settings={settings} update={update} saving={props.withdrawSaving} onSave={props.onWithdrawSave} />
       <DistributionCard settings={settings} update={update} saving={props.distributionSaving} onSave={props.onDistributionSave} />
     </div>
