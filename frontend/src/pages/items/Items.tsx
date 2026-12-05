@@ -1,4 +1,4 @@
-﻿import { useEffect, useState, useRef } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { CheckSquare, Download, Edit2, ExternalLink, Loader2, Package, PackageX, RefreshCw, Search, Square, Trash2, X, Settings, Plus, MessageSquare, Bot, ChevronLeft, ChevronRight, ImagePlus, Unlink, Tag } from 'lucide-react'
 import { batchDeleteItems, batchDeleteXianyuItems, batchOfflineItems, deleteItem, fetchAllItemsFromAccessibleAccounts, fetchAllItemsFromAccount, getItemsPaginated, updateItem, updateItemMultiQuantityDelivery, updateItemMultiSpec, updateItemPrice, getItemDefaultReply, saveItemDefaultReply, deleteItemDefaultReply, batchSaveItemDefaultReply, batchDeleteItemDefaultReply, getItemAiPrompt, saveItemAiPrompt, batchDeleteItemAiPrompt, batchSaveItemAiPrompt, uploadItemDefaultReplyImage, uploadBatchDefaultReplyImage, type ItemFilterParams } from '@/api/items'
 import { getAccountDetails } from '@/api/accounts'
@@ -90,6 +90,7 @@ export function Items() {
   const [defaultReplyImage, setDefaultReplyImage] = useState('')
   const [defaultReplyEnabled, setDefaultReplyEnabled] = useState(true)
   const [defaultReplyOnce, setDefaultReplyOnce] = useState(false)
+  const [defaultReplySkipOrdered, setDefaultReplySkipOrdered] = useState(false)
   const [defaultReplyType, setDefaultReplyType] = useState<DefaultReplyType>('text')
   const [defaultReplyApiUrl, setDefaultReplyApiUrl] = useState('')
   const [defaultReplyApiTimeout, setDefaultReplyApiTimeout] = useState(80)
@@ -106,6 +107,7 @@ export function Items() {
   const [batchReplyImage, setBatchReplyImage] = useState('')
   const [batchReplyEnabled, setBatchReplyEnabled] = useState(true)
   const [batchReplyOnce, setBatchReplyOnce] = useState(false)
+  const [batchSkipOrdered, setBatchSkipOrdered] = useState(false)
   const [batchReplyType, setBatchReplyType] = useState<DefaultReplyType>('text')
   const [batchReplyApiUrl, setBatchReplyApiUrl] = useState('')
   const [batchReplyApiTimeout, setBatchReplyApiTimeout] = useState(80)
@@ -323,7 +325,11 @@ export function Items() {
   const handleDelete = async (item: Item) => {
     setDeleting(true)
     try {
-      await deleteItem(item.cookie_id, item.item_id)
+      const result = await deleteItem(item.cookie_id, item.item_id)
+      if (!result.success) {
+        addToast({ type: 'error', message: result.message || '删除失败' })
+        return
+      }
       addToast({ type: 'success', message: '删除成功' })
       setDeleteItemConfirm({ open: false, item: null })
       loadItems()
@@ -689,6 +695,7 @@ export function Items() {
         setDefaultReplyImage(result.data.reply_image || '')
         setDefaultReplyEnabled(result.data.enabled ?? true)
         setDefaultReplyOnce(result.data.reply_once ?? false)
+        setDefaultReplySkipOrdered(result.data.skip_ordered_buyer ?? false)
         setDefaultReplyType((result.data.reply_type as DefaultReplyType) || 'text')
         setDefaultReplyApiUrl(result.data.api_url || '')
         setDefaultReplyApiTimeout(result.data.api_timeout || 80)
@@ -704,6 +711,7 @@ export function Items() {
         setDefaultReplyImage('')
         setDefaultReplyEnabled(true)
         setDefaultReplyOnce(false)
+        setDefaultReplySkipOrdered(false)
         setDefaultReplyType('text')
         setDefaultReplyApiUrl('')
         setDefaultReplyApiTimeout(80)
@@ -714,6 +722,7 @@ export function Items() {
       setDefaultReplyImage('')
       setDefaultReplyEnabled(true)
       setDefaultReplyOnce(false)
+      setDefaultReplySkipOrdered(false)
       setDefaultReplyType('text')
       setDefaultReplyApiUrl('')
       setDefaultReplyApiTimeout(80)
@@ -730,6 +739,7 @@ export function Items() {
     setDefaultReplyImage('')
     setDefaultReplyEnabled(true)
     setDefaultReplyOnce(false)
+    setDefaultReplySkipOrdered(false)
     setDefaultReplyType('text')
     setDefaultReplyApiUrl('')
     setDefaultReplyApiTimeout(80)
@@ -770,6 +780,7 @@ export function Items() {
           reply_image: defaultReplyImage,
           enabled: defaultReplyEnabled,
           reply_once: defaultReplyOnce,
+          skip_ordered_buyer: defaultReplySkipOrdered,
           reply_type: defaultReplyType,
           api_url: defaultReplyApiUrl,
           api_timeout: defaultReplyApiTimeout,
@@ -859,6 +870,7 @@ export function Items() {
     setBatchReplyImage('')
     setBatchReplyEnabled(true)
     setBatchReplyOnce(false)
+    setBatchSkipOrdered(false)
     setBatchReplyType('text')
     setBatchReplyApiUrl('')
     setBatchReplyApiTimeout(80)
@@ -874,6 +886,7 @@ export function Items() {
     setBatchReplyImage('')
     setBatchReplyEnabled(true)
     setBatchReplyOnce(false)
+    setBatchSkipOrdered(false)
     setBatchReplyType('text')
     setBatchReplyApiUrl('')
     setBatchReplyApiTimeout(80)
@@ -947,6 +960,7 @@ export function Items() {
         reply_image: batchReplyImage,
         enabled: batchReplyEnabled,
         reply_once: batchReplyOnce,
+        skip_ordered_buyer: batchSkipOrdered,
         reply_type: batchReplyType,
         api_url: batchReplyApiUrl,
         api_timeout: batchReplyApiTimeout,
@@ -2286,6 +2300,19 @@ export function Items() {
                       只回复一次（同一用户咨询该商品只回复一次）
                     </label>
                   </div>
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="checkbox"
+                      id="defaultReplySkipOrdered"
+                      checked={defaultReplySkipOrdered}
+                      onChange={(e) => setDefaultReplySkipOrdered(e.target.checked)}
+                      className="w-4 h-4 rounded border-gray-300"
+                      disabled={!defaultReplyEnabled}
+                    />
+                    <label htmlFor="defaultReplySkipOrdered" className="text-gray-700 dark:text-gray-300">
+                      已下单买家不回复（买家已拍下该商品时不发送默认回复）
+                    </label>
+                  </div>
                   <div className="p-3 bg-purple-50 dark:bg-purple-900/20 rounded-lg text-sm text-purple-600 dark:text-purple-400">
                     <strong>说明：</strong>
                     <ul className="list-disc list-inside mt-1 space-y-1">
@@ -2712,6 +2739,20 @@ export function Items() {
                 </label>
               </div>
 
+              {/* 已下单买家不回复 */}
+              <div className="flex items-center gap-3">
+                <input
+                  type="checkbox"
+                  id="batchSkipOrdered"
+                  checked={batchSkipOrdered}
+                  onChange={(e) => setBatchSkipOrdered(e.target.checked)}
+                  className="w-4 h-4 rounded border-gray-300"
+                  disabled={!batchReplyEnabled}
+                />
+                <label htmlFor="batchSkipOrdered" className="text-gray-700 dark:text-gray-300">
+                  已下单买家不回复（买家已拍下该商品时不发送默认回复）
+                </label>
+              </div>
               {/* 说明 */}
               <div className="p-3 bg-purple-50 dark:bg-purple-900/20 rounded-lg text-sm text-purple-600 dark:text-purple-400">
                 <strong>说明：</strong>

@@ -32,6 +32,9 @@ class DefaultReply(Base):
     location_title: Mapped[Optional[str]] = mapped_column(String(128), nullable=True, comment="站外联系方式位置标题")
     location_subtitle: Mapped[Optional[str]] = mapped_column(String(255), nullable=True, comment="站外联系方式位置副标题")
     reply_once: Mapped[bool] = mapped_column(Boolean, default=False, comment="只回复一次")  # 是否只回复一次
+    # 买家在当前会话的商品上已有订单（任意状态，含待付款）时不回复，用于「仅给未下单的咨询买家打招呼」；
+    # 会话缺少商品ID时退化为该买家在本账号下有任意订单即不回复
+    skip_ordered_buyer: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0", nullable=False, comment="已下单买家不回复")
     
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), comment="创建时间")
     updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now(), comment="更新时间")

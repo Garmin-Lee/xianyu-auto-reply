@@ -37,6 +37,7 @@ class DefaultReplyUpdate(BaseModel):
     location_title: str = ""
     location_subtitle: str = ""
     reply_once: bool = False
+    skip_ordered_buyer: bool = False  # 已下单买家不回复
 
 
 async def get_default_reply_service(
@@ -74,6 +75,7 @@ async def get_default_reply(
             "location_title": "",
             "location_subtitle": "",
             "reply_once": False,
+            "skip_ordered_buyer": False,
         }
     return result
 
@@ -141,12 +143,14 @@ async def update_default_reply(
         location_latitude=reply_data.location_latitude,
         location_title=reply_data.location_title,
         location_subtitle=reply_data.location_subtitle,
+        skip_ordered_buyer=reply_data.skip_ordered_buyer,
     )
     return {
         "success": True,
         "message": "默认回复更新成功",
         "enabled": reply_data.enabled,
         "reply_once": reply_data.reply_once,
+        "skip_ordered_buyer": reply_data.skip_ordered_buyer,
     }
 
 

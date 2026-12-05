@@ -238,22 +238,6 @@ export const updateProxySettings = async (settings?: Partial<SystemSettings> | n
   return updateSystemSettingsBatch(normalized as Partial<SystemSettings>)
 }
 
-// ========== 分销设置（独立保存） ==========
-
-// 独立保存分销设置：只提交 distribution.* 相关键，不触碰其他设置
-// 与页面右上角"保存设置"按钮分离，避免影响其他未改动的设置
-export const updateDistributionSettings = async (settings?: Partial<SystemSettings> | null): Promise<ApiResponse> => {
-  const feeType = settings?.['distribution.fee_type']
-  const feeRate = settings?.['distribution.fee_rate']
-
-  const payload: Record<string, string> = {
-    'distribution.fee_type': typeof feeType === 'string' && feeType ? feeType : 'fixed',
-    'distribution.fee_rate': typeof feeRate === 'string' ? feeRate : '',
-  }
-
-  return updateSystemSettingsBatch(payload as Partial<SystemSettings>)
-}
-
 // 修改密码
 export const changePassword = async (data: { current_password: string; new_password: string }): Promise<ApiResponse> => {
   return post(`${USERS_PREFIX}/change-password`, data)
@@ -358,11 +342,6 @@ export const testLocationChatRemoteApi = async (
   })
 }
 
-// 一键创建对接卡密秘钥（后端调用外部密钥服务创建并自动保存到当前用户）
-export const createCardSecretKey = async (): Promise<ApiResponse<{ key_value: string }>> => {
-  return post('/api/v1/user-settings/card-secret-key/create')
-}
-
 // 上传收款码
 export const uploadPaymentQrcode = async (file: File, paymentType: 'alipay' | 'wechat'): Promise<{
   success: boolean
@@ -378,27 +357,14 @@ export const uploadPaymentQrcode = async (file: File, paymentType: 'alipay' | 'w
 }
 
 
-// ========== 对接码管理 ==========
+// ========== 接口秘钥管理 ==========
 
-// 获取对接码
-export const getDockCode = async (): Promise<{ success: boolean; dock_code?: string }> => {
-  return get(`${USERS_PREFIX}/dock-code`)
-}
-
-// 重置对接码
-export const resetDockCode = async (): Promise<ApiResponse> => {
-  return post(`${USERS_PREFIX}/dock-code/reset`)
-}
-
-
-// ========== 分销秘钥管理 ==========
-
-// 获取分销秘钥（无则自动生成）
+// 获取接口秘钥（无则自动生成）
 export const getSecretKey = async (): Promise<{ success: boolean; secret_key?: string }> => {
   return get(`${USERS_PREFIX}/secret-key`)
 }
 
-// 更换分销秘钥
+// 更换接口秘钥
 export const resetSecretKey = async (): Promise<ApiResponse<{ secret_key: string }>> => {
   return post(`${USERS_PREFIX}/secret-key/reset`)
 }

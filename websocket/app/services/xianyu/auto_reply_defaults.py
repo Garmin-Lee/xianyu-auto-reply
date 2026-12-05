@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from common.db.redis_client import distributed_lock
 from common.models.default_reply import DefaultReply, DefaultReplyRecord
+from common.models.xy_order import XYOrder
 
 
 class AutoReplyDefaultsMixin:
@@ -67,6 +68,16 @@ class AutoReplyDefaultsMixin:
                     if reply_trace is not None:
                         reply_trace["process_status"] = "skipped"
                         reply_trace["decision_reason"] = "default_reply_once"
+                    return None
+
+            if settings.get("skip_ordered_buyer", False) and send_user_id:
+                if await self._buyer_has_order(session, self.cookie_id, send_user_id, item_id):
+                    logger.info(
+                        f"【{self.cookie_id}】买家 {send_user_id} 已在商品 {item_id or '-'} 下单,跳过默认回复(已下单买家不回复)"
+                    )
+                    if reply_trace is not None:
+                        reply_trace["process_status"] = "skipped"
+                        reply_trace["decision_reason"] = "default_reply_buyer_ordered"
                     return None
 
             reply_type = settings.get("reply_type", "text") or "text"
@@ -302,6 +313,7 @@ class AutoReplyDefaultsMixin:
                     "location_title": getattr(reply, "location_title", "") or "",
                     "location_subtitle": getattr(reply, "location_subtitle", "") or "",
                     "reply_once": reply.reply_once,
+                    "skip_ordered_buyer": bool(getattr(reply, "skip_ordered_buyer", False)),
                     "item_id": item_id,
                 }
         
@@ -328,8 +340,34 @@ class AutoReplyDefaultsMixin:
             "location_title": getattr(reply, "location_title", "") or "",
             "location_subtitle": getattr(reply, "location_subtitle", "") or "",
             "reply_once": reply.reply_once,
+            "skip_ordered_buyer": bool(getattr(reply, "skip_ordered_buyer", False)),
             "item_id": None,
         }
+
+    async def _buyer_has_order(
+        self, session: AsyncSession, account_id: str, buyer_id: str, item_id: Optional[str] = None
+    ) -> bool:
+        """买家是否已在本账号下单（任意状态，含待付款/已取消）。
+
+        有商品ID时只看当前会话的商品；缺商品ID时看该买家在本账号下的任意订单。
+        查询失败时按"未下单"处理，宁可多回一次也不漏回复。
+        """
+        try:
+            stmt = select(XYOrder.id).where(
+                XYOrder.account_id == account_id,
+                XYOrder.buyer_id == str(buyer_id),
+            )
+            if item_id:
+                stmt = stmt.where(XYOrder.item_id == str(item_id))
+            result = await session.execute(stmt.limit(1))
+            return result.scalar_one_or_none() is not None
+        except Exception as e:
+            logger.warning(f"【{account_id}】查询买家 {buyer_id} 订单失败,按未下单处理: {e}")
+            try:
+                await session.rollback()
+            except Exception:
+                pass
+            return False
 
     async def _check_user_replied(self, session: AsyncSession, account_id: str, user_id: str, item_id: Optional[str] = None) -> bool:
         """检查是否已回复过该用户

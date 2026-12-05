@@ -54,6 +54,7 @@ const DECISION_REASON_LABELS: Record<string, string> = {
   reply_cancelled: '回复已取消',
   empty_reply: '回复内容为空',
   default_reply_once: '默认回复仅回复一次',
+  default_reply_buyer_ordered: '买家已下单，不发默认回复',
   manual_reply_ai_paused: '人工回复后暂停 AI',
 }
 

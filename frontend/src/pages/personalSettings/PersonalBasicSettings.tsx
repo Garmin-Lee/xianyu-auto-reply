@@ -1,5 +1,5 @@
-/** 个人设置基础内容（单管理员版）：账户、接口秘钥、对接卡密秘钥、重发货关键字、修改密码。 */
-import { User, Plus, Key, Link2, Copy, RotateCcw, Save, Package } from 'lucide-react'
+/** 个人设置基础内容（单管理员版）：账户、接口秘钥、重发货关键字、修改密码。 */
+import { User, Key, Link2, Copy, RotateCcw, Save, Package } from 'lucide-react'
 import { ButtonLoading } from '@/components/common/Loading'
 import { PasswordInput } from '@/components/common/PasswordInput'
 import type { usePersonalSettingsData } from './usePersonalSettingsData'
@@ -15,10 +15,6 @@ export function PersonalBasicSettings({ settings }: PersonalBasicSettingsProps) 
     secretKeyLoading,
     resettingSecretKey,
     setSecretKeyResetConfirmOpen,
-    cardSecretKey,
-    setCardSecretKey,
-    savingCardSecretKey,
-    creatingCardSecretKey,
     redeliveryKeyword,
     setRedeliveryKeyword,
     savingRedeliveryKeyword,
@@ -30,8 +26,6 @@ export function PersonalBasicSettings({ settings }: PersonalBasicSettingsProps) 
     setConfirmPassword,
     changingPassword,
     handleCopySecretKey,
-    handleSaveCardSecretKey,
-    handleCreateCardSecretKey,
     handleSaveRedeliveryKeyword,
     handleChangePassword
   } = settings
@@ -97,42 +91,6 @@ export function PersonalBasicSettings({ settings }: PersonalBasicSettingsProps) 
               >
                 <RotateCcw className={`w-4 h-4 ${resettingSecretKey ? 'animate-spin' : ''}`} />
                 更换
-              </button>
-            </div>
-          </div>
-
-          {/* 对接卡密秘钥设置 */}
-          <div>
-            <label className="input-label">对接卡密秘钥</label>
-            <p className="text-xs text-gray-500 mb-2">用于「分销卡券」页面对接上游卡券系统的鉴权秘钥，请妥善保管。修改后点击「保存」生效。</p>
-            <p className="text-xs text-gray-500 mb-2">秘钥资金流水和余额充值，请进入 <a className="text-xs text-blue-600 dark:text-blue-400 mb-2" href="http://agent.zhinianboke.com" target='_BLANK'>agent.zhinianboke.com</a> 中进行操作。</p>
-            <div className="flex items-center gap-3 flex-wrap">
-              <div className="relative min-w-0 flex-1">
-                <PasswordInput
-                  value={cardSecretKey}
-                  onChange={setCardSecretKey}
-                  placeholder="请输入对接卡密秘钥"
-                  showLabel="显示秘钥"
-                  hideLabel="隐藏秘钥"
-                />
-              </div>
-              <button
-                onClick={handleCreateCardSecretKey}
-                disabled={creatingCardSecretKey || !!cardSecretKey.trim()}
-                className="btn-ios-secondary text-sm"
-                title={cardSecretKey.trim() ? '秘钥已存在，如需重新创建请联系管理员重置' : '一键创建对接卡密秘钥'}
-              >
-                {creatingCardSecretKey ? <ButtonLoading /> : <Plus className="w-4 h-4" />}
-                创建
-              </button>
-              <button
-                onClick={handleSaveCardSecretKey}
-                disabled={savingCardSecretKey}
-                className="btn-ios-primary text-sm"
-                title="保存对接卡密秘钥"
-              >
-                {savingCardSecretKey ? <ButtonLoading /> : <Save className="w-4 h-4" />}
-                保存
               </button>
             </div>
           </div>
