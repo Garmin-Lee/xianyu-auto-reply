@@ -2,7 +2,6 @@ import React, { Suspense, useEffect, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { Sidebar } from './Sidebar'
 import { TopNavbar } from './TopNavbar'
-import { TabsBar } from './TabsBar'
 import { Toast } from '@/components/common/Toast'
 import { PageLoading } from '@/components/common/Loading'
 import { getDefaultLoginBrandingSettings, getSystemSettings, LOGIN_BRANDING_UPDATED_EVENT, normalizeLoginBrandingSettings } from '@/api/settings'
@@ -20,6 +19,11 @@ export function MainLayout() {
   const isChatNew = location.pathname === '/online-chat-new'
   // 首次访问后始终挂载，切换菜单时仅隐藏不卸载
   const [chatNewMounted, setChatNewMounted] = useState(false)
+
+  // 顶部标签栏已移除：清掉旧版本留下的标签记录
+  useEffect(() => {
+    localStorage.removeItem('tabs-storage')
+  }, [])
 
   useEffect(() => {
     if (isChatNew && !chatNewMounted) setChatNewMounted(true)
@@ -73,9 +77,6 @@ export function MainLayout() {
         <div className="sticky top-0 z-40 bg-slate-50 dark:bg-slate-900">
           {/* Top navbar */}
           <TopNavbar systemName={systemName} />
-          
-          {/* Tabs bar */}
-          <TabsBar />
         </div>
         
         {/* Page content */}
@@ -83,7 +84,7 @@ export function MainLayout() {
           {/* 其他页面通过 Outlet 渲染，ChatNew 活跃时隐藏 */}
           <div style={{ display: isChatNew ? 'none' : undefined }}>
             {/* 路由级 Suspense：懒加载页面首次加载时只替换内容区，
-                避免顶层 Suspense 触发整个布局（侧边栏/顶栏/页签）卸载重建 */}
+                避免顶层 Suspense 触发整个布局（侧边栏/顶栏）卸载重建 */}
             <Suspense fallback={<PageLoading />}>
               <Outlet />
             </Suspense>
