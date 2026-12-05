@@ -10,6 +10,7 @@ import { getAccountDetails } from '@/api/accounts'
 import { getBrowseSummary, type BrowseSummaryRequest, type ProfileItem } from '@/api/data_analysis'
 import { useUIStore } from '@/store/uiStore'
 import type { AccountDetail } from '@/types'
+import { pickSoleAccount } from './soleAccount'
 
 /** 时间范围选项 */
 const DATE_TYPE_OPTIONS = [
@@ -88,6 +89,9 @@ export function BrowseDistribution() {
       try {
         const data = await getAccountDetails()
         setAccounts(data)
+        // 只登录了一个账号时自动选中它
+        const sole = pickSoleAccount(data)
+        if (sole !== null) setSelectedAccountId((prev) => prev ?? sole)
       } catch {
         addToast({ type: 'error', message: '加载账号列表失败' })
       }
