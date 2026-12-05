@@ -2,7 +2,7 @@
 退款订单注销配置路由
 
 功能：
-1. 管理账号的「退款订单注销」配置（开关、请求URL、超时时间）
+1. 管理账号的「退款订单注销」配置（开关、请求URL、超时时间、接口密钥）
 2. 收到买家退款消息时，websocket 服务会按此配置调用外部注销接口
 """
 from __future__ import annotations
@@ -30,6 +30,10 @@ class RefundCancelConfig(BaseModel):
     enabled: bool = False  # 是否开启退款订单注销
     url: Optional[str] = None  # 注销接口请求URL
     timeout: Optional[int] = 60  # 请求超时时间(秒)，默认60秒
+    # 接口密钥（Authorization: Bearer）：只写不读。保存时留空表示不改；clear_secret=True 时清除
+    secret: Optional[str] = None
+    clear_secret: bool = False
+    has_secret: bool = False  # 只在读取时返回：是否已设置密钥（不返回密钥本身）
 
 
 class RefundCancelConfigResponse(BaseModel):
@@ -68,6 +72,7 @@ async def get_refund_cancel_config(
             enabled=bool(account.refund_cancel_enabled),
             url=account.refund_cancel_url,
             timeout=account.refund_cancel_timeout or 60,
+            has_secret=bool(account.refund_cancel_secret),
         )
 
         return RefundCancelConfigResponse(success=True, data=config)
@@ -128,6 +133,10 @@ async def update_refund_cancel_config(
         account.refund_cancel_enabled = config.enabled
         account.refund_cancel_url = config.url.strip() if (config.enabled and config.url) else None
         account.refund_cancel_timeout = timeout
+        if config.clear_secret:
+            account.refund_cancel_secret = None
+        elif config.secret and config.secret.strip():
+            account.refund_cancel_secret = config.secret.strip()
 
         session.add(account)
         await session.commit()

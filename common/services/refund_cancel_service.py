@@ -11,7 +11,11 @@
 - 订单不存在 / 已注销过(is_unregistered=True) → 跳过（幂等）
 - 发货内容为空 → 直接标记已请求 + 错误原因「发货内容为空」
 - 有发货内容 → 按 \n---\n 拆块，每块取首个链接，逐块 POST 表单（form-data，每个发货内容调一次），
-  全部返回200才标记已请求；任一失败记录错误原因，不标记
+  全部返回200才标记已请求；任一失败记录错误原因，不标记（下次收到退款消息 / 退款订单获取任务时重试）
+- 表单字段：delivery_content（这一份发货内容）、link_url（其中第一个链接）、order_no（订单号）
+- 配置了接口密钥时带上请求头 Authorization: Bearer <密钥>
+- 对方返回 404（卡密在对方平台不存在）或 400（请求里找不到卡密）重试也不会成功：
+  记下原因、视为这一块已处理，不再反复请求
 """
 from __future__ import annotations
 
@@ -23,6 +27,18 @@ from loguru import logger
 from sqlalchemy import select
 
 from common.models.xy_order import XYOrder
+
+
+def _brief_result(resp_text: str) -> str:
+    """从对方的 JSON 响应里取 result 字段写日志（不记录整段响应，避免带出卡密）"""
+    try:
+        import json
+        data = json.loads(resp_text or '{}')
+        if isinstance(data, dict) and data.get('result'):
+            return f"result={data.get('result')}"
+    except Exception:
+        pass
+    return ''
 
 
 async def process_order_unregister(account_id: str, order_no: str) -> None:
@@ -48,6 +64,7 @@ async def process_order_unregister(account_id: str, order_no: str) -> None:
         if not cancel_url:
             return  # 未配置URL
         timeout_seconds = account.refund_cancel_timeout or 60
+        secret = (account.refund_cancel_secret or '').strip()
 
         order = (await session.execute(
             select(XYOrder).where(
@@ -75,11 +92,13 @@ async def process_order_unregister(account_id: str, order_no: str) -> None:
     timeout_obj = aiohttp.ClientTimeout(total=timeout_seconds)
     all_success = True
     fail_detail = ''
-    async with aiohttp.ClientSession() as http_session:
+    final_notes: list[str] = []  # 404 / 400 这类重试也不会成功的结果
+    headers = {'Authorization': f'Bearer {secret}'} if secret else None
+    async with aiohttp.ClientSession(headers=headers) as http_session:
         for idx, block in enumerate(blocks, 1):
             link_match = re.search(r'https?://\S+', block)
             link_url = link_match.group(0) if link_match else ''
-            payload = {'delivery_content': block, 'link_url': link_url}
+            payload = {'delivery_content': block, 'link_url': link_url, 'order_no': order_no}
             try:
                 # 以 form-data（application/x-www-form-urlencoded）提交：data=dict
                 async with http_session.post(cancel_url, data=payload, timeout=timeout_obj) as resp:
@@ -87,8 +106,12 @@ async def process_order_unregister(account_id: str, order_no: str) -> None:
                     resp_text = await resp.text()
                 if status_code == 200:
                     logger.info(
-                        f"{pf}退款注销接口成功 order={order_no} 第{idx}/{len(blocks)}块 link={link_url}"
+                        f"{pf}退款注销接口成功 order={order_no} 第{idx}/{len(blocks)}块 {_brief_result(resp_text)}"
                     )
+                elif status_code in (400, 404):
+                    note = '卡密在对方平台不存在' if status_code == 404 else '请求里没有找到卡密'
+                    final_notes.append(f"第{idx}块{note}")
+                    logger.warning(f"{pf}退款注销接口返回{status_code} order={order_no} 第{idx}块：{note}，不再重试")
                 else:
                     all_success = False
                     fail_detail = f"第{idx}块返回HTTP {status_code}: {resp_text[:100]}"
@@ -110,7 +133,7 @@ async def process_order_unregister(account_id: str, order_no: str) -> None:
             return
         if all_success:
             order.is_unregistered = True
-            order.unregister_error_reason = None
+            order.unregister_error_reason = ('；'.join(final_notes))[:500] if final_notes else None
             logger.info(f"{pf}✅ 订单 {order_no} 退款注销全部成功，标记 is_unregistered=True")
         else:
             order.unregister_error_reason = f"注销失败: {fail_detail}"[:500]
