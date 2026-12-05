@@ -1,6 +1,6 @@
 import { post, get } from '@/utils/request'
-import { normalizeAuthFooterAdSettings, normalizeLoginBrandingSettings } from '@/api/settings'
-import type { AuthFooterAdSettings, LoginBrandingSettings, LoginRequest, LoginResponse, ApiResponse } from '@/types'
+import { normalizeLoginBrandingSettings } from '@/api/settings'
+import type { LoginBrandingSettings, LoginRequest, LoginResponse, ApiResponse } from '@/types'
 
 const AUTH_PREFIX = '/api/v1/auth'
 const SYSTEM_PREFIX = '/api/v1/system-settings'
@@ -51,25 +51,6 @@ export const logout = (): Promise<ApiResponse> => {
   return post(`${AUTH_PREFIX}/logout`)
 }
 
-// 获取注册状态 - 从系统设置获取
-export const getRegistrationStatus = async (): Promise<{ enabled: boolean }> => {
-  // 注册开关实时读取，避免登录页的设置缓存保留管理员修改前的状态。
-  const response = await get<unknown>(`${SYSTEM_PREFIX}/public`)
-  if (!response || typeof response !== 'object' || Array.isArray(response)) {
-    throw new Error('注册状态响应格式异常，请稍后重试')
-  }
-  const settings = response as Record<string, unknown>
-  if (settings.success === false) {
-    throw new Error(typeof settings.message === 'string' && settings.message.trim() ? settings.message : '读取注册状态失败，请稍后重试')
-  }
-  // 后端统一返回 true/false，兼容旧客户端的布尔值与 0/1；缺失或非法值是读取错误。
-  const value = settings.registration_enabled
-  if (![true, false, 'true', 'false', 1, 0, '1', '0'].includes(value as string | number | boolean)) {
-    throw new Error('注册状态响应缺失或取值异常，请稍后重试')
-  }
-  return { enabled: value === true || value === 'true' || value === 1 || value === '1' }
-}
-
 // 获取登录信息显示状态 - 从系统设置获取
 export const getLoginInfoStatus = async (): Promise<{ enabled: boolean }> => {
   const settings = await getPublicSettings()
@@ -95,11 +76,6 @@ export const getLoginBrandingSettings = async (): Promise<LoginBrandingSettings>
   return normalizeLoginBrandingSettings(settings)
 }
 
-export const getAuthFooterAdSettings = async (): Promise<AuthFooterAdSettings> => {
-  const settings = await getPublicSettings()
-  return normalizeAuthFooterAdSettings(settings)
-}
-
 // 生成图形验证码
 export const generateCaptcha = async (sessionId: string): Promise<{ success: boolean; captcha_image?: string }> => {
   const result = await post<{ success: boolean; data: { captcha_image: string; session_id: string }; message: string }>(
@@ -121,22 +97,6 @@ export const verifyCaptcha = async (sessionId: string, captchaCode: string): Pro
 // 发送邮箱验证码
 export const sendVerificationCode = async (email: string, type: string, sessionId: string): Promise<ApiResponse> => {
   return post(`${CAPTCHA_PREFIX}/send-email-code`, { email, type, session_id: sessionId })
-}
-
-// 用户注册 - 使用新后端接口
-export const register = (data: { 
-  username: string
-  password: string
-  email?: string
-  verification_code?: string
-  session_id?: string
-}): Promise<ApiResponse> => {
-  return post(`${AUTH_PREFIX}/register`, {
-    username: data.username,
-    password: data.password,
-    email: data.email,
-    verification_code: data.verification_code,
-  })
 }
 
 // ==================== 极验滑动验证码 ====================

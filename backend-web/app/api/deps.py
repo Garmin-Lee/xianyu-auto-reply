@@ -55,7 +55,8 @@ async def get_current_user(
     result = await session.execute(select(User).where(User.id == int(payload.sub)))
     user = result.scalar_one_or_none()
     
-    if not user:
+    # 单管理员版：非管理员账号的令牌一律视为无效
+    if not user or user.role != UserRole.ADMIN:
         raise credentials_exception
     return user
 

@@ -147,7 +147,7 @@ export function TokenRemoteSettingsCard() {
       </div>
       {loading && (
         <div className="absolute inset-0 flex items-center justify-center gap-2 rounded-lg bg-white/80 text-sm text-slate-600 backdrop-blur-sm dark:bg-slate-900/80 dark:text-slate-300" role="status">
-          <Loader2 className="h-5 w-5 animate-spin text-[rgb(var(--color-primary))]" />加载中...
+          <Loader2 className="h-5 w-5 animate-spin text-[rgb(var(--theme-primary-text))]" />加载中...
         </div>
       )}
     </div>

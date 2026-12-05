@@ -16,16 +16,12 @@ import {
   Layers,
   LayoutDashboard,
   LineChart,
-  Link2,
   LogIn,
   Mail,
   MapPin,
-  Megaphone,
   MessageCircle,
   MessageSquare,
-  MessageSquarePlus,
   Package,
-  PackageCheck,
   PackageSearch,
   Repeat,
   ScrollText,
@@ -40,7 +36,6 @@ import {
   Timer,
   UserCog,
   Users,
-  Wallet,
 } from 'lucide-react'
 
 export interface NavItem {
@@ -90,20 +85,7 @@ export const mainNavItems: NavEntry[] = [
   { key: 'items', icon: Package, label: '商品管理', path: '/items' },
   { key: 'cards', icon: Ticket, label: '卡券管理', path: '/cards' },
   { key: 'orders', icon: ShoppingCart, label: '订单管理', path: '/orders' },
-  {
-    key: 'distribution',
-    icon: PackageSearch,
-    label: '分销管理',
-    children: [
-      { key: 'distribution-sources', icon: Link2, label: '货源管理', path: '/distribution/sources' },
-      { key: 'distribution-supply', icon: PackageSearch, label: '货源广场', path: '/distribution/supply' },
-      { key: 'distribution-card-pickup', icon: Ticket, label: '分销卡券', path: '/distribution/card-pickup' },
-      { key: 'distribution-docked', icon: PackageCheck, label: '对接的商品', path: '/distribution/docked' },
-      { key: 'distribution-agent-orders', icon: ShoppingCart, label: '代理订单', path: '/distribution/agent-orders' },
-      { key: 'distribution-dealers', icon: Users, label: '分销商管理', path: '/distribution/dealers' },
-      { key: 'distribution-sub-dealers', icon: Users, label: '下级分销商', path: '/distribution/sub-dealers' },
-    ],
-  },
+  { key: 'distribution-card-pickup', icon: Ticket, label: '分销卡券', path: '/distribution/card-pickup' },
   {
     key: 'product-publish',
     icon: Store,
@@ -143,7 +125,6 @@ export const mainNavItems: NavEntry[] = [
 
 export const adminNavItems: NavEntry[] = [
   { key: 'settings', icon: Settings, label: '系统设置', path: '/settings', adminOnly: true },
-  { key: 'admin-users', icon: UserCog, label: '用户管理', path: '/admin/users', adminOnly: true },
   {
     key: 'admin-logs',
     icon: ScrollText,
@@ -153,8 +134,7 @@ export const adminNavItems: NavEntry[] = [
       { key: 'admin-system-logs', icon: FileText, label: '系统日志', path: '/admin/logs', adminOnly: true },
       { key: 'admin-redelivery-batches', icon: Repeat, label: '补发货日志', path: '/admin/redelivery-batches', adminOnly: true },
       { key: 'admin-account-login-logs', icon: LogIn, label: '账号登录日志', path: '/admin/account-login-logs', adminOnly: true },
-      { key: 'admin-user-login-logs', icon: LogIn, label: '用户登录日志', path: '/admin/user-login-logs', adminOnly: true },
-      { key: 'admin-registration-logs', icon: Users, label: '注册日志', path: '/admin/registration-logs', adminOnly: true },
+      { key: 'admin-user-login-logs', icon: LogIn, label: '登录日志', path: '/admin/user-login-logs', adminOnly: true },
       { key: 'admin-security-logs', icon: Timer, label: '安全日志', path: '/admin/security-logs', adminOnly: true },
       { key: 'admin-rate-batches', icon: Star, label: '补评价日志', path: '/admin/rate-batches', adminOnly: true },
       { key: 'admin-polish-batches', icon: Star, label: '擦亮日志', path: '/admin/polish-batches', adminOnly: true },
@@ -169,14 +149,10 @@ export const adminNavItems: NavEntry[] = [
     ],
   },
   { key: 'admin-scheduled-tasks', icon: Timer, label: '定时任务', path: '/admin/scheduled-tasks', adminOnly: true },
-  { key: 'admin-announcements', icon: Megaphone, label: '公告管理', path: '/admin/announcements', adminOnly: true },
-  { key: 'admin-popup-announcements', icon: Megaphone, label: '弹窗公告', path: '/admin/popup-announcements', adminOnly: true },
-  { key: 'admin-fund-flows', icon: Wallet, label: '资金流水', path: '/admin/fund-flows', adminOnly: true },
 ]
 
 export const bottomNavItems: NavItem[] = [
   { key: 'tutorial', icon: BookOpen, label: '使用教程', path: '/tutorial' },
-  { key: 'feedback', icon: MessageSquarePlus, label: '意见反馈', path: '/feedback' },
   { key: 'disclaimer', icon: AlertTriangle, label: '免责声明', path: '/disclaimer' },
   { key: 'about', icon: Info, label: '关于', path: '/about' },
 ]

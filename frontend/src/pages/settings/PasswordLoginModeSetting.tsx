@@ -194,7 +194,7 @@ export function PasswordLoginModeSetting({
             <option value="browser">浏览器登录</option>
           </select>
           {saving && (
-            <Loader2 className="pointer-events-none absolute right-8 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-[rgb(var(--color-primary))]" />
+            <Loader2 className="pointer-events-none absolute right-8 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-[rgb(var(--theme-primary-text))]" />
           )}
         </div>
       </div>

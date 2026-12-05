@@ -5,14 +5,7 @@ import type {
   DisclaimerSettings,
   LoginBrandingSettings,
   SystemSettings,
-  ThemeAppearanceSettings,
-  ThemeFontSettings,
 } from '@/types'
-import {
-  dispatchThemeSettingsUpdated,
-  normalizeThemeAppearanceSettings,
-  normalizeThemeFontSettings,
-} from '@/utils/theme'
 import {
   updateSystemSettings,
   updateSystemSettingsBatch,
@@ -57,10 +50,6 @@ const LOGIN_BRANDING_SETTING_KEYS: Array<keyof LoginBrandingSettings> = [
   'login.system_name',
   'login.system_title',
   'login.system_description',
-]
-
-const AUTH_FOOTER_AD_SETTING_KEYS: Array<keyof AuthFooterAdSettings> = [
-  'auth.footer_ad_html',
 ]
 
 const BOOLEAN_SYSTEM_SETTING_KEYS = ['registration_enabled', 'show_default_login_info', 'login_captcha_enabled', 'smtp_use_tls', 'smtp_use_ssl', 'runtime.is_exe_mode', 'account.face_verify_timeout_disable', 'proxy.enabled']
@@ -165,50 +154,6 @@ export const normalizeAuthFooterAdSettings = (settings?: Partial<SystemSettings>
   }
 }
 
-export const buildAuthFooterAdSettingsPayload = (settings?: Partial<SystemSettings> | null): AuthFooterAdSettings => {
-  const normalized = normalizeAuthFooterAdSettings(settings)
-  return AUTH_FOOTER_AD_SETTING_KEYS.reduce((payload, key) => {
-    payload[key] = normalized[key]
-    return payload
-  }, {} as AuthFooterAdSettings)
-}
-
-export const updateAuthFooterAdSettings = async (settings?: Partial<SystemSettings> | null): Promise<ApiResponse> => {
-  return updateSystemSettings(buildAuthFooterAdSettingsPayload(settings) as Partial<SystemSettings>)
-}
-
-export const buildThemeAppearanceSettingsPayload = (settings?: Partial<SystemSettings> | null): ThemeAppearanceSettings => {
-  const normalized = normalizeThemeAppearanceSettings(settings)
-  return {
-    'theme.effect': normalized['theme.effect'],
-    'theme.color_preset': normalized['theme.color_preset'],
-  }
-}
-
-export const updateThemeAppearanceSettings = async (settings?: Partial<SystemSettings> | null): Promise<ApiResponse> => {
-  const payload = buildThemeAppearanceSettingsPayload(settings)
-  const response = await updateSystemSettings(payload as Partial<SystemSettings>)
-  if (response.success) {
-    dispatchThemeSettingsUpdated(settings)
-  }
-  return response
-}
-
-export const buildThemeFontSettingsPayload = (settings?: Partial<SystemSettings> | null): ThemeFontSettings => {
-  const normalized = normalizeThemeFontSettings(settings)
-  return {
-    'theme.font_family': normalized['theme.font_family'],
-  }
-}
-
-export const updateThemeFontSettings = async (settings?: Partial<SystemSettings> | null): Promise<ApiResponse> => {
-  const payload = buildThemeFontSettingsPayload(settings)
-  const response = await updateSystemSettings(payload as Partial<SystemSettings>)
-  if (response.success) {
-    dispatchThemeSettingsUpdated(settings)
-  }
-  return response
-}
 
 export const parseHiddenMenuKeys = (value: unknown): string[] => {
   if (!value) {

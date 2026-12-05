@@ -129,8 +129,8 @@ export function AuthNavbar({ systemName }: AuthNavbarProps) {
                   className={cn(
                     'flex items-center gap-1.5 px-3 py-2 rounded-md text-sm font-medium transition-colors',
                     isActive
-                      ? 'text-[rgb(var(--color-primary))] bg-[rgb(var(--color-primary)/0.1)]'
-                      : 'text-slate-600 dark:text-slate-300 hover:text-[rgb(var(--color-primary))] hover:bg-slate-100 dark:hover:bg-slate-800'
+                      ? 'text-[rgb(var(--theme-primary-text))] bg-[rgb(var(--color-primary)/0.1)]'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-[rgb(var(--theme-primary-text))] hover:bg-slate-100 dark:hover:bg-slate-800'
                   )}
                 >
                   <Icon className="w-4 h-4" />
@@ -186,8 +186,8 @@ export function AuthNavbar({ systemName }: AuthNavbarProps) {
                   className={cn(
                     'flex items-center gap-2 px-3 py-2.5 rounded-md text-sm font-medium transition-colors',
                     isActive
-                      ? 'text-[rgb(var(--color-primary))] bg-[rgb(var(--color-primary)/0.1)]'
-                      : 'text-slate-600 dark:text-slate-300 hover:text-[rgb(var(--color-primary))] hover:bg-slate-100 dark:hover:bg-slate-800'
+                      ? 'text-[rgb(var(--theme-primary-text))] bg-[rgb(var(--color-primary)/0.1)]'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-[rgb(var(--theme-primary-text))] hover:bg-slate-100 dark:hover:bg-slate-800'
                   )}
                 >
                   <Icon className="w-4 h-4" />

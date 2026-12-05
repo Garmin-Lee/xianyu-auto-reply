@@ -1,33 +1,61 @@
+/*
+ * 固定主题色 #FEFA02（rgb 254 250 2）。
+ * - --theme-primary-*：填充色阶（按钮、选中态、浅色背景）
+ * - --theme-on-primary：黄色填充上的文字 / 图标颜色（深色，白字在亮黄上看不清）
+ * - --theme-primary-text：「主题色文字」用色（浅色模式为深橄榄黄，暗色模式为亮黄）
+ */
 :root {
-  --theme-primary-50: 239 246 255;
-  --theme-primary-100: 219 234 254;
-  --theme-primary-200: 191 219 254;
-  --theme-primary-300: 147 197 253;
-  --theme-primary-400: 96 165 250;
-  --theme-primary-500: 59 130 246;
-  --theme-primary-600: 37 99 235;
-  --theme-primary-700: 29 78 216;
-  --theme-primary-800: 30 64 175;
-  --theme-primary-900: 30 58 138;
-  --theme-gradient-from: 37 99 235;
-  --theme-gradient-via: 59 130 246;
-  --theme-gradient-to: 14 165 233;
+  --theme-primary-50: 255 254 229;
+  --theme-primary-100: 255 253 204;
+  --theme-primary-200: 255 252 153;
+  --theme-primary-300: 254 251 102;
+  --theme-primary-400: 254 251 51;
+  --theme-primary-500: 254 250 2;
+  --theme-primary-600: 229 225 0;
+  --theme-primary-700: 204 200 0;
+  --theme-primary-800: 128 125 0;
+  --theme-primary-900: 77 75 0;
+  --theme-gradient-from: 254 250 2;
+  --theme-gradient-via: 254 251 51;
+  --theme-gradient-to: 229 225 0;
   --theme-font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
+  --theme-on-primary: 23 23 23;
+  --theme-primary-text: 110 107 0;
   --color-primary: var(--theme-primary-500);
   --color-primary-hover: var(--theme-primary-600);
   --color-primary-light: var(--theme-primary-100);
-  --theme-surface-glow: rgb(var(--theme-primary-600) / 0.12);
-  --theme-button-shadow: rgb(var(--theme-primary-600) / 0.22);
-  --theme-focus-ring: rgb(var(--theme-primary-300) / 0.45);
+  --theme-surface-glow: rgb(var(--theme-primary-800) / 0.06);
+  --theme-button-shadow: rgb(var(--theme-primary-800) / 0.18);
+  --theme-focus-ring: rgb(var(--theme-primary-700) / 0.45);
 }
 
 .dark {
-  --color-primary: var(--theme-primary-400);
-  --color-primary-hover: var(--theme-primary-500);
+  --color-primary: var(--theme-primary-500);
+  --color-primary-hover: var(--theme-primary-600);
   --color-primary-light: var(--theme-primary-900);
+  --theme-primary-text: 254 250 2;
   --theme-surface-glow: rgb(var(--theme-primary-900) / 0.28);
   --theme-button-shadow: rgb(var(--theme-primary-900) / 0.35);
   --theme-focus-ring: rgb(var(--theme-primary-800) / 0.52);
+}
+
+/* 黄色填充上的文字一律用深色 */
+.btn-ios-primary,
+.pagination-btn-active,
+[class~='bg-blue-500'],
+[class~='bg-blue-500/80'],
+[class~='bg-blue-600'],
+[class~='bg-[rgb(var(--color-primary))]'],
+[class~='from-blue-500'],
+[class~='from-blue-600'],
+.btn-ios-primary [class~='text-white'],
+.pagination-btn-active [class~='text-white'],
+[class~='bg-blue-500'] [class~='text-white'],
+[class~='bg-blue-600'] [class~='text-white'],
+[class~='bg-[rgb(var(--color-primary))]'] [class~='text-white'],
+[class~='from-blue-500'] [class~='text-white'],
+[class~='from-blue-600'] [class~='text-white'] {
+  color: rgb(var(--theme-on-primary)) !important;
 }
 
 body {
@@ -96,11 +124,11 @@ textarea {
 }
 
 .btn-ios-link {
-  color: rgb(var(--color-primary));
+  color: rgb(var(--theme-primary-text));
 }
 
 .btn-ios-link:hover {
-  color: rgb(var(--color-primary-hover));
+  color: rgb(var(--theme-on-primary));
 }
 
 .dark .btn-ios-link {
@@ -146,7 +174,7 @@ textarea {
 .stat-icon-primary,
 .tab-item-active,
 .tab-active {
-  color: rgb(var(--theme-primary-600));
+  color: rgb(var(--theme-primary-text));
 }
 
 .badge-info,
@@ -255,31 +283,31 @@ textarea {
 }
 
 [class~='text-blue-100'] {
-  color: rgb(var(--theme-primary-100)) !important;
+  color: rgb(var(--theme-on-primary) / 0.75) !important;
 }
 
 [class~='text-blue-300'] {
-  color: rgb(var(--theme-primary-300)) !important;
+  color: rgb(var(--theme-primary-text)) !important;
 }
 
 [class~='text-blue-400'] {
-  color: rgb(var(--theme-primary-400)) !important;
+  color: rgb(var(--theme-primary-text)) !important;
 }
 
 [class~='text-blue-500'] {
-  color: rgb(var(--theme-primary-500)) !important;
+  color: rgb(var(--theme-primary-text)) !important;
 }
 
 [class~='text-blue-600'] {
-  color: rgb(var(--theme-primary-600)) !important;
+  color: rgb(var(--theme-primary-text)) !important;
 }
 
 [class~='text-blue-700'] {
-  color: rgb(var(--theme-primary-700)) !important;
+  color: rgb(var(--theme-primary-text)) !important;
 }
 
 [class~='text-blue-800'] {
-  color: rgb(var(--theme-primary-800)) !important;
+  color: rgb(var(--theme-primary-text)) !important;
 }
 
 [class~='ring-blue-300'] {
@@ -329,19 +357,19 @@ textarea {
 }
 
 [class~='hover:text-blue-400']:hover {
-  color: rgb(var(--theme-primary-400)) !important;
+  color: rgb(var(--theme-primary-text)) !important;
 }
 
 [class~='hover:text-blue-500']:hover {
-  color: rgb(var(--theme-primary-500)) !important;
+  color: rgb(var(--theme-primary-text)) !important;
 }
 
 [class~='hover:text-blue-600']:hover {
-  color: rgb(var(--theme-primary-600)) !important;
+  color: rgb(var(--theme-primary-text)) !important;
 }
 
 [class~='hover:text-blue-700']:hover {
-  color: rgb(var(--theme-primary-700)) !important;
+  color: rgb(var(--theme-primary-text)) !important;
 }
 
 .dark [class~='dark:bg-blue-800'] {
