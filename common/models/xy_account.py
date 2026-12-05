@@ -57,6 +57,8 @@ class XYAccount(TimestampMixin, Base):
     refund_cancel_enabled: Mapped[bool | None] = mapped_column(Boolean, default=False, comment="退款订单注销开关")
     refund_cancel_url: Mapped[str | None] = mapped_column(String(255), comment="退款订单注销请求URL")
     refund_cancel_timeout: Mapped[int | None] = mapped_column(Integer, default=60, comment="退款订单注销超时时间(秒)")
+    # 调用注销接口时放在 Authorization: Bearer 请求头里的密钥（只写不读，页面上只显示是否已设置）
+    refund_cancel_secret: Mapped[str | None] = mapped_column(String(255), comment="退款订单注销接口密钥")
 
     # 同意后发货配置字段（仅做配置存储，发货逻辑后续接入）
     agree_deliver_enabled: Mapped[bool] = mapped_column(Boolean, default=False, comment="同意后发货开关")

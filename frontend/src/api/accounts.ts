@@ -601,6 +601,9 @@ export interface RefundCancelConfig {
   enabled: boolean      // 是否开启退款订单注销
   url?: string | null   // 注销接口请求URL
   timeout?: number      // 请求超时时间(秒)
+  secret?: string | null      // 接口密钥（只在保存时提交，留空不改）
+  clear_secret?: boolean      // 清除已保存的密钥
+  has_secret?: boolean        // 读取时返回：是否已设置密钥
 }
 
 export interface RefundCancelConfigResponse {

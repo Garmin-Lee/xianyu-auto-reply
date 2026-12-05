@@ -2,8 +2,8 @@
  * 退款订单注销配置弹窗组件
  *
  * 功能：
- * 1. 配置账号的「退款订单注销」开关、请求URL、超时时间
- * 2. 收到买家退款消息时，websocket 服务按此配置调用外部注销接口
+ * 1. 配置账号的「退款订单注销」开关、请求URL、接口密钥、超时时间
+ * 2. 买家申请退款时（收到退款申请消息，或退款订单获取任务拉到退款中的订单）按此配置调用外部接口禁用卡密
  */
 import { useEffect, useState } from 'react'
 import { X, Loader2, RotateCcw } from 'lucide-react'
@@ -24,6 +24,9 @@ export function RefundCancelModal({ accountId, accountDisplayId, onClose }: Prop
   const [enabled, setEnabled] = useState(false)
   const [url, setUrl] = useState('')
   const [timeout, setTimeoutValue] = useState(60)
+  const [secret, setSecret] = useState('')
+  const [hasSecret, setHasSecret] = useState(false)
+  const [clearSecret, setClearSecret] = useState(false)
 
   useEffect(() => {
     loadConfig()
@@ -37,6 +40,9 @@ export function RefundCancelModal({ accountId, accountDisplayId, onClose }: Prop
         setEnabled(res.data.enabled)
         setUrl(res.data.url || '')
         setTimeoutValue(res.data.timeout || 60)
+        setHasSecret(Boolean(res.data.has_secret))
+        setSecret('')
+        setClearSecret(false)
       } else {
         addToast({ type: 'error', message: res.message || '加载配置失败' })
       }
@@ -69,6 +75,8 @@ export function RefundCancelModal({ accountId, accountDisplayId, onClose }: Prop
         enabled,
         url: enabled ? url.trim() : null,
         timeout,
+        secret: secret.trim() || null,
+        clear_secret: clearSecret && !secret.trim(),
       })
       if (res.success) {
         addToast({ type: 'success', message: '退款订单注销配置已保存' })
@@ -100,7 +108,7 @@ export function RefundCancelModal({ accountId, accountDisplayId, onClose }: Prop
           {/* 账号信息 */}
           <div className="bg-blue-50 dark:bg-blue-900/20 rounded-lg p-3 text-sm text-blue-700 dark:text-blue-300">
             <p>账号: <span className="font-medium">{accountDisplayId}</span></p>
-            <p className="text-xs mt-1 opacity-80">买家发起退款时，将发货内容和链接推送到此接口</p>
+            <p className="text-xs mt-1 opacity-80">买家申请退款时，把这笔订单发出去的卡密链接推送到此接口，由对方平台禁用卡密</p>
           </div>
 
           {loading ? (
@@ -114,7 +122,7 @@ export function RefundCancelModal({ accountId, accountDisplayId, onClose }: Prop
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm font-medium text-slate-700 dark:text-slate-200">开启退款订单注销</p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">收到买家退款申请时调用注销接口</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">买家申请退款时自动调用，每笔订单成功后不再重复调用</p>
                 </div>
                 <button
                   type="button"
@@ -149,8 +157,36 @@ export function RefundCancelModal({ accountId, accountDisplayId, onClose }: Prop
                   className="input-ios mt-1 text-sm w-full"
                 />
                 <p className="text-[10px] text-slate-400 mt-0.5">
-                  POST 表单，参数 delivery_content（发货内容）、link_url（发货链接），每个发货内容调一次
+                  POST 表单，参数 delivery_content（发货内容）、link_url（发货链接）、order_no（订单号），每个发货内容调一次
                 </p>
+              </div>
+
+              {/* 接口密钥（只写不读） */}
+              <div>
+                <label className="text-xs font-medium text-slate-600 dark:text-slate-300">接口密钥</label>
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  value={secret}
+                  onChange={(e) => {
+                    setSecret(e.target.value)
+                    if (e.target.value) setClearSecret(false)
+                  }}
+                  placeholder={hasSecret && !clearSecret ? '已设置，留空表示不修改' : '对方接口要求的密钥（可不填）'}
+                  className="input-ios mt-1 text-sm w-full"
+                />
+                <div className="flex items-center justify-between mt-0.5">
+                  <p className="text-[10px] text-slate-400">以 Authorization: Bearer 请求头发送，保存后不再显示</p>
+                  {hasSecret && !secret && (
+                    <button
+                      type="button"
+                      onClick={() => setClearSecret(!clearSecret)}
+                      className="text-[10px] text-red-500 hover:underline flex-shrink-0"
+                    >
+                      {clearSecret ? '撤销清除' : '清除密钥'}
+                    </button>
+                  )}
+                </div>
               </div>
 
               {/* 超时时间 */}
