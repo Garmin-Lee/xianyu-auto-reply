@@ -28,6 +28,8 @@ _REMOTE_TIMEOUT = 4
 # 远程拉取使用的固定 User-Agent：用于识别「服务器之间的远程拉取请求」，
 # 防止官方服务器在处理远程拉取时再次去拉自己，造成 HTTP 层递归自调用
 REMOTE_USER_AGENT = "XianyuBackend-Remote/1.0"
+# 去广告：总开关，固定关闭远程官方内容（广告、公告、弹窗公告）
+REMOTE_CONTENT_ALLOWED = False
 
 
 def is_remote_fetch_request(user_agent: str | None) -> bool:
@@ -48,6 +50,11 @@ async def _fetch_remote_json(path: str) -> dict[str, Any] | None:
     Returns:
         解析后的 JSON 字典，失败时返回 None
     """
+    # 去广告：不再从作者官方服务器拉取任何广告 / 公告 / 弹窗公告，
+    # 无论 .env 里 ENABLE_REMOTE_* 怎么配置，一律只显示本站自己的内容。
+    if not REMOTE_CONTENT_ALLOWED:
+        return None
+
     settings = get_settings()
     base_url = (settings.remote_official_base_url or "").strip().rstrip("/")
     if not base_url:
