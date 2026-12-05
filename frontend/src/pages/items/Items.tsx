@@ -2310,7 +2310,7 @@ export function Items() {
                       disabled={!defaultReplyEnabled}
                     />
                     <label htmlFor="defaultReplySkipOrdered" className="text-gray-700 dark:text-gray-300">
-                      已下单买家不回复（买家已拍下该商品时不发送默认回复）
+                      已下单买家不回复（买家已付款购买该商品时不发送默认回复，拍下未付款仍会回复）
                     </label>
                   </div>
                   <div className="p-3 bg-purple-50 dark:bg-purple-900/20 rounded-lg text-sm text-purple-600 dark:text-purple-400">
@@ -2750,7 +2750,7 @@ export function Items() {
                   disabled={!batchReplyEnabled}
                 />
                 <label htmlFor="batchSkipOrdered" className="text-gray-700 dark:text-gray-300">
-                  已下单买家不回复（买家已拍下该商品时不发送默认回复）
+                  已下单买家不回复（买家已付款购买该商品时不发送默认回复，拍下未付款仍会回复）
                 </label>
               </div>
               {/* 说明 */}

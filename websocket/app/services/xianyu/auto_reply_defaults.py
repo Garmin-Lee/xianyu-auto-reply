@@ -347,7 +347,7 @@ class AutoReplyDefaultsMixin:
     async def _buyer_has_order(
         self, session: AsyncSession, account_id: str, buyer_id: str, item_id: Optional[str] = None
     ) -> bool:
-        """买家是否已在本账号下单（任意状态，含待付款/已取消）。
+        """买家是否已在本账号下单（不含待付款：只拍下没付款的不算下单）。
 
         有商品ID时只看当前会话的商品；缺商品ID时看该买家在本账号下的任意订单。
         查询失败时按"未下单"处理，宁可多回一次也不漏回复。
@@ -356,6 +356,7 @@ class AutoReplyDefaultsMixin:
             stmt = select(XYOrder.id).where(
                 XYOrder.account_id == account_id,
                 XYOrder.buyer_id == str(buyer_id),
+                XYOrder.status != "pending_payment",
             )
             if item_id:
                 stmt = stmt.where(XYOrder.item_id == str(item_id))
