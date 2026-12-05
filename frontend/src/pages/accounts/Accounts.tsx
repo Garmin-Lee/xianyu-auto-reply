@@ -3373,7 +3373,7 @@ export function Accounts() {
               <div className="flex items-center justify-between py-3 border-b border-slate-100 dark:border-slate-700">
                 <div>
                   <p className="font-medium text-slate-900 dark:text-slate-100">已下单买家不回复</p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">开启后，买家在当前咨询的商品上已有订单（含待付款）时不发送默认回复，只回复还没下单的咨询买家</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">开启后，买家在当前咨询的商品上已有订单（不含待付款，拍下未付款仍会回复）时不发送默认回复，只回复还没下单的咨询买家</p>
                 </div>
                 <button
                   type="button"
