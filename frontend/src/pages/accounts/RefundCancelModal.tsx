@@ -3,7 +3,8 @@
  *
  * 功能：
  * 1. 配置账号的「退款订单注销」开关、请求URL、接口密钥、超时时间
- * 2. 买家申请退款时（收到退款申请消息，或退款订单获取任务拉到退款中的订单）按此配置调用外部接口禁用卡密
+ * 2. 买家申请退款时（收到退款申请消息，或退款订单获取任务拉到退款中的订单）调用外部接口：没用过的卡密立即禁用，
+ *    已用过的对方返回 kept_used，等退款成功（退款订单获取任务拉到退款成功）后再调用一次禁用
  */
 import { useEffect, useState } from 'react'
 import { X, Loader2, RotateCcw } from 'lucide-react'
@@ -108,7 +109,7 @@ export function RefundCancelModal({ accountId, accountDisplayId, onClose }: Prop
           {/* 账号信息 */}
           <div className="bg-blue-50 dark:bg-blue-900/20 rounded-lg p-3 text-sm text-blue-700 dark:text-blue-300">
             <p>账号: <span className="font-medium">{accountDisplayId}</span></p>
-            <p className="text-xs mt-1 opacity-80">买家申请退款时，把这笔订单发出去的卡密链接推送到此接口，由对方平台禁用卡密</p>
+            <p className="text-xs mt-1 opacity-80">买家申请退款时，把这笔订单发出去的卡密链接推送到此接口：没用过的卡密立即禁用，已经用过的等退款成功后再禁用</p>
           </div>
 
           {loading ? (
@@ -122,7 +123,7 @@ export function RefundCancelModal({ accountId, accountDisplayId, onClose }: Prop
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm font-medium text-slate-700 dark:text-slate-200">开启退款订单注销</p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">买家申请退款时自动调用，每笔订单成功后不再重复调用</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">申请退款时调用一次（参数 stage=applied），退款成功时再调用（stage=refunded）</p>
                 </div>
                 <button
                   type="button"
@@ -157,7 +158,7 @@ export function RefundCancelModal({ accountId, accountDisplayId, onClose }: Prop
                   className="input-ios mt-1 text-sm w-full"
                 />
                 <p className="text-[10px] text-slate-400 mt-0.5">
-                  POST 表单，参数 delivery_content（发货内容）、link_url（发货链接）、order_no（订单号），每个发货内容调一次
+                  POST 表单，参数 delivery_content（发货内容）、link_url（发货链接）、order_no（订单号）、stage（applied / refunded），每个发货内容调一次
                 </p>
               </div>
 

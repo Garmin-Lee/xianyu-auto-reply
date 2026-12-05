@@ -16,6 +16,11 @@
 - 配置了接口密钥时带上请求头 Authorization: Bearer <密钥>
 - 对方返回 404（卡密在对方平台不存在）或 400（请求里找不到卡密）重试也不会成功：
   记下原因、视为这一块已处理，不再反复请求
+- 退款阶段 stage（2026-12-06 用户定的规则）：
+  · 订单还在「退款中」（买家刚申请）→ stage=applied：对方只禁用没用过的卡密；
+    已经用过的返回 result=kept_used，先不禁用，订单不标记完成，记一句「卡密已使用，等退款成功后禁用」，
+    之后订单还在退款中时不再重复请求
+  · 订单「退款成功」→ stage=refunded：对方一律禁用（之前留着的已用卡密这时禁用）
 """
 from __future__ import annotations
 
@@ -28,14 +33,17 @@ from sqlalchemy import select
 
 from common.models.xy_order import XYOrder
 
+# 卡密已使用、等退款成功再禁用时写在 unregister_error_reason 里的说明（也用来判断不必重复请求）
+KEPT_USED_NOTE = '卡密已使用，等退款成功后禁用'
 
-def _brief_result(resp_text: str) -> str:
-    """从对方的 JSON 响应里取 result 字段写日志（不记录整段响应，避免带出卡密）"""
+
+def _result_of(resp_text: str) -> str:
+    """对方 JSON 响应里的 result 字段（只取这一个字段，不记录整段响应，避免带出卡密）"""
     try:
         import json
         data = json.loads(resp_text or '{}')
         if isinstance(data, dict) and data.get('result'):
-            return f"result={data.get('result')}"
+            return str(data.get('result'))
     except Exception:
         pass
     return ''
@@ -75,6 +83,11 @@ async def process_order_unregister(account_id: str, order_no: str) -> None:
         if not order or order.is_unregistered:
             return  # 订单不存在或已注销过
 
+        # 退款阶段：退款成功 → refunded；其余（买家申请、退款中）→ applied
+        stage = 'refunded' if order.status == 'refunded' else 'applied'
+        if stage == 'applied' and (order.unregister_error_reason or '').startswith(KEPT_USED_NOTE):
+            return  # 已确认卡密用过，等退款成功再处理
+
         delivery_content = order.delivery_content or ''
 
         # 按 \n---\n 拆块（每个发货内容一块），在会话内计算以便空内容直接标记
@@ -93,20 +106,24 @@ async def process_order_unregister(account_id: str, order_no: str) -> None:
     all_success = True
     fail_detail = ''
     final_notes: list[str] = []  # 404 / 400 这类重试也不会成功的结果
+    kept_used = 0  # 申请阶段对方因卡密已使用而暂不禁用的块数
     headers = {'Authorization': f'Bearer {secret}'} if secret else None
     async with aiohttp.ClientSession(headers=headers) as http_session:
         for idx, block in enumerate(blocks, 1):
             link_match = re.search(r'https?://\S+', block)
             link_url = link_match.group(0) if link_match else ''
-            payload = {'delivery_content': block, 'link_url': link_url, 'order_no': order_no}
+            payload = {'delivery_content': block, 'link_url': link_url, 'order_no': order_no, 'stage': stage}
             try:
                 # 以 form-data（application/x-www-form-urlencoded）提交：data=dict
                 async with http_session.post(cancel_url, data=payload, timeout=timeout_obj) as resp:
                     status_code = resp.status
                     resp_text = await resp.text()
                 if status_code == 200:
+                    result = _result_of(resp_text)
+                    if result == 'kept_used':
+                        kept_used += 1
                     logger.info(
-                        f"{pf}退款注销接口成功 order={order_no} 第{idx}/{len(blocks)}块 {_brief_result(resp_text)}"
+                        f"{pf}退款注销接口成功 order={order_no} stage={stage} 第{idx}/{len(blocks)}块 result={result}"
                     )
                 elif status_code in (400, 404):
                     note = '卡密在对方平台不存在' if status_code == 404 else '请求里没有找到卡密'
@@ -131,7 +148,11 @@ async def process_order_unregister(account_id: str, order_no: str) -> None:
         )).scalars().first()
         if not order:
             return
-        if all_success:
+        if all_success and kept_used:
+            # 有卡密已经用过：先不标记完成，等退款成功后（stage=refunded）再调一次禁用
+            order.unregister_error_reason = KEPT_USED_NOTE
+            logger.info(f"{pf}订单 {order_no} 有 {kept_used} 份卡密已使用，等退款成功后再禁用")
+        elif all_success:
             order.is_unregistered = True
             order.unregister_error_reason = ('；'.join(final_notes))[:500] if final_notes else None
             logger.info(f"{pf}✅ 订单 {order_no} 退款注销全部成功，标记 is_unregistered=True")
