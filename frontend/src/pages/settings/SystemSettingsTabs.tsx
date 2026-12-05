@@ -6,12 +6,11 @@ interface SystemSettingsTabsProps {
 }
 
 const TABS: Array<[SettingsTab, string]> = [
-  ['basic', '基础与认证'],
+  ['basic', '基础设置'],
   ['security', '安全设置'],
-  ['contact', '邮件与联系'],
-  ['appearance', '界面与文案'],
-  ['payment', '支付与费用'],
-  ['user', '用户与网络'],
+  ['contact', '邮件'],
+  ['appearance', '登录页与文案'],
+  ['user', '网络代理'],
   ['runtime', '运行维护'],
 ]
 

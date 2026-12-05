@@ -105,9 +105,7 @@ async def perform_login(
             raise LoginRejected(validation_message)
         if supported_login_methods is not None and method not in supported_login_methods:
             raise LoginRejected('推广后台仅支持用户名和密码登录')
-        email = (user.email if user else None) if method == LOGIN_METHOD_USERNAME_PASSWORD else requested_email
-        if email:
-            await enforce_email_domain(session, email, bound_email=user.email if user else None)
+        # 单管理员版：没有注册，邮箱后缀策略不再作用于登录（避免把管理员自己挡在外面）
         if method in {LOGIN_METHOD_USERNAME_PASSWORD, LOGIN_METHOD_EMAIL_PASSWORD}:
             password = values.get('password')
             if not account or not password:
@@ -130,6 +128,9 @@ async def perform_login(
                 raise LoginRejected('该邮箱未注册')
         else:
             raise LoginRejected('请提供有效的登录信息')
+        # 单管理员版：只有管理员账号可以登录
+        if user is None or user.role != UserRole.ADMIN:
+            raise LoginRejected('仅管理员账号可以登录')
         authenticated = True
         message, code = '登录成功', 200
     except (AuthIPRejected, EmailDomainRejected, AuthRateLimitRejected, UserAuthenticationRejected, LoginRejected) as exc:

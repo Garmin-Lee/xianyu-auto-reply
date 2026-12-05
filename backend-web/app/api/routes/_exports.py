@@ -113,7 +113,7 @@ api_router.include_router(public_restart.router, tags=["公开服务重启"])
 # 路由文件中未定义prefix的，在这里统一添加prefix
 
 # 激活码（公开接口，无需登录）
-api_router.include_router(activation.router, prefix="/activation", tags=["激活码"])
+# 单管理员版已移除：api_router.include_router(activation.router, prefix="/activation", tags=["激活码"])
 
 # 认证相关
 api_router.include_router(auth.router, prefix="/auth", tags=["认证"])
@@ -149,9 +149,9 @@ api_router.include_router(external_publish.router, tags=["公开商品发布"]) 
 api_router.include_router(keywords.router, prefix="/keywords-with-item-id", tags=["关键词管理"])
 api_router.include_router(api_keywords.router)
 api_router.include_router(cards.router, prefix="/cards", tags=["卡券管理"])
-api_router.include_router(distribution.router, prefix="/distribution", tags=["分销管理"])
+# 单管理员版已移除：api_router.include_router(distribution.router, prefix="/distribution", tags=["分销管理"])
 api_router.include_router(card_dock.router, tags=["分销卡券"])  # 已定义prefix="/card-dock"
-api_router.include_router(payment.router, tags=["支付管理"])  # 已定义prefix="/payment"
+# 单管理员版已移除：api_router.include_router(payment.router, tags=["支付管理"])  # 已定义prefix="/payment"
 
 # AI回复
 api_router.include_router(ai.router, prefix="/ai-reply-settings", tags=["AI回复"])
@@ -173,15 +173,15 @@ api_router.include_router(auto_rate.router, prefix="/auto-rate", tags=["自动�
 # 系统设置
 api_router.include_router(system_settings.router, prefix="/system-settings", tags=["系统设置"])
 api_router.include_router(system_control.router, tags=["系统管理"])  # 已定义prefix="/system-control"
-api_router.include_router(announcements.router, prefix="/announcements", tags=["公告管理"])
-api_router.include_router(popup_announcements.router, prefix="/popup-announcements", tags=["弹窗公告"])
-api_router.include_router(feedback.router, prefix="/feedbacks", tags=["反馈管理"])
-api_router.include_router(advertisements.router, prefix="/advertisements", tags=["广告管理"])
+# 单管理员版已移除：api_router.include_router(announcements.router, prefix="/announcements", tags=["公告管理"])
+# 单管理员版已移除：api_router.include_router(popup_announcements.router, prefix="/popup-announcements", tags=["弹窗公告"])
+# 单管理员版已移除：api_router.include_router(feedback.router, prefix="/feedbacks", tags=["反馈管理"])
+# 单管理员版已移除：api_router.include_router(advertisements.router, prefix="/advertisements", tags=["广告管理"])
 api_router.include_router(auto_reply_logs.router, tags=["消息日志"])
 api_router.include_router(account_login_logs.router, tags=["账号登录日志"])
 api_router.include_router(user_login_logs.router, tags=["用户登录日志"])
 api_router.include_router(security_management.router, tags=["安全日志与安全任务"])
-api_router.include_router(registration_logs.router, tags=["注册日志"])
+# 单管理员版已移除：api_router.include_router(registration_logs.router, tags=["注册日志"])
 api_router.include_router(email_logs.router, tags=["邮件日志"])
 api_router.include_router(db_backup_logs.router, tags=["数据库备份日志"])
 api_router.include_router(risk_control_logs.router, tags=["风控日志"])
@@ -191,8 +191,8 @@ api_router.include_router(admin.router, prefix="/admin", tags=["管理员功能"
 api_router.include_router(admin_stats.router, prefix="/admin", tags=["管理员功能"])
 api_router.include_router(order_trend.router, prefix="/cookies", tags=["账号管理"])
 api_router.include_router(scheduled_tasks.router, prefix="/admin", tags=["管理员功能"])
-api_router.include_router(admin_users.router, prefix="/admin", tags=["管理员功能"])
-api_router.include_router(admin_settlements.router, prefix="/admin", tags=["管理员功能"])
+# 单管理员版已移除：api_router.include_router(admin_users.router, prefix="/admin", tags=["管理员功能"])
+# 单管理员版已移除：api_router.include_router(admin_settlements.router, prefix="/admin", tags=["管理员功能"])
 api_router.include_router(cookies_refresh_logs.router, prefix="/admin", tags=["COOKIES刷新日志"])
 api_router.include_router(api_cookie_renew_logs.router, prefix="/admin", tags=["接口续期Cookies日志"])
 api_router.include_router(token_renewal_logs.router, prefix="/admin", tags=["Token续期日志"])
@@ -204,7 +204,7 @@ api_router.include_router(agree_deliver.router, prefix="/agree-deliver", tags=["
 # 同意后发货提货页（公开接口，无需登录）
 api_router.include_router(agree_pickup.router, prefix="/agree-pickup", tags=["同意后发货提货页"])
 api_router.include_router(upload.router, prefix="/upload", tags=["文件上传"])
-api_router.include_router(qrcode.router, tags=["群二维码"])  # 已定义prefix="/qrcode"
+# 单管理员版已移除：api_router.include_router(qrcode.router, tags=["群二维码"])  # 已定义prefix="/qrcode"
 
 # Cookie和验证
 api_router.include_router(cookie_refresh.router, tags=["Cookie刷新管理"])  # 已定义prefix="/cookie-refresh"
@@ -238,7 +238,7 @@ api_router.include_router(chat_customer_order.router, tags=["在线聊天(新)�
 api_router.include_router(version.router, tags=["版本检测"])  # 已定义prefix="/version"
 
 # 在线安装（公开入口，无需登录，按访客会话隔离安装任务和日志）
-api_router.include_router(online_install.router, tags=["在线安装"])
+# 单管理员版已移除：api_router.include_router(online_install.router, tags=["在线安装"])
 
 
 __all__ = ["api_router"]

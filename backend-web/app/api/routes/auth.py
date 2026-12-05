@@ -68,7 +68,7 @@ async def verify_token(
         return VerifyResponse(authenticated=False)
 
     user = await session.get(User, int(sub))
-    if not user or user.status != UserStatus.ACTIVE:
+    if not user or user.status != UserStatus.ACTIVE or user.role != UserRole.ADMIN:
         return VerifyResponse(authenticated=False)
 
     return VerifyResponse(
@@ -111,7 +111,7 @@ async def refresh_token(
         return LoginResponse(success=False, message="刷新令牌无效")
 
     user = await session.get(User, int(sub))
-    if not user or user.status != UserStatus.ACTIVE:
+    if not user or user.status != UserStatus.ACTIVE or user.role != UserRole.ADMIN:
         return LoginResponse(success=False, message="用户不存在或已被禁用")
 
     # 生成新的access token和refresh token
@@ -161,8 +161,8 @@ async def register_user(
     Returns:
         统一业务响应，关闭注册时不消费验证码或创建账号。
     """
-    request.state.registration_started = True
-    return await perform_registration(payload, get_client_ip(request), user_service, setting_service)
+    # 单管理员版：不开放注册
+    return ApiResponse(success=False, message="本系统为单管理员版，不开放注册")
 
 
 @router.post("/reset-password", response_model=ApiResponse)
@@ -174,6 +174,9 @@ async def reset_password(
 
     业务错误统一以 HTTP 200 + success=False 返回，由前端展示具体消息。
     """
+    # 单管理员版：不提供邮箱找回密码（忘记密码请在服务器上重置）
+    return ApiResponse(success=False, message="本系统为单管理员版，不支持邮箱找回密码")
+
     # 先校验新密码长度，避免在密码不合规时提前消费掉验证码
     if len(payload.new_password) < 6:
         return ApiResponse(success=False, message="新密码长度不能少于6位")

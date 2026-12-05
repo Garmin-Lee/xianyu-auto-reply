@@ -28,9 +28,7 @@ import {
   Info,
   AlertTriangle,
   Filter,
-  MessageSquarePlus,
   Repeat,
-  Megaphone,
   Star,
   Timer,
   ScrollText,
@@ -205,20 +203,8 @@ const tutorialData: TutorialSection[] = [
     id: 'admin',
     icon: UserCog,
     title: '管理员功能',
-    description: '系统管理员专属功能，包括用户管理、日志查看、定时任务等。',
+    description: '管理员功能，包括日志查看、定时任务等。',
     children: [
-      {
-        id: 'admin-users',
-        icon: UserCog,
-        title: '用户管理',
-        description: '管理系统用户，包括创建用户、修改权限、重置密码等。',
-        children: [
-          { id: 'users-add', title: '添加用户', description: '创建新的系统用户。' },
-          { id: 'users-edit', title: '编辑', description: '修改用户信息和权限。' },
-          { id: 'users-reset-pwd', title: '重置密码', description: '重置用户的登录密码。' },
-          { id: 'users-toggle', title: '启用/禁用', description: '切换用户的启用状态。' },
-        ],
-      },
       {
         id: 'admin-logs',
         icon: ScrollText,
@@ -269,35 +255,14 @@ const tutorialData: TutorialSection[] = [
           { id: 'tasks-run', title: '立即执行', description: '手动触发定时任务。' },
         ],
       },
-      {
-        id: 'admin-announcements',
-        icon: Megaphone,
-        title: '公告管理',
-        description: '发布和管理系统公告。',
-        children: [
-          { id: 'announcements-add', title: '添加公告', description: '发布新的系统公告。' },
-          { id: 'announcements-edit', title: '编辑', description: '修改公告内容。' },
-          { id: 'announcements-delete', title: '删除', description: '删除公告。' },
-          { id: 'announcements-toggle', title: '启用/禁用', description: '切换公告的显示状态。' },
-        ],
-      },
     ],
   },
   {
     id: 'other',
     icon: Info,
     title: '其他功能',
-    description: '意见反馈、免责声明、关于等辅助功能。',
+    description: '免责声明、关于等辅助功能。',
     children: [
-      {
-        id: 'feedback',
-        icon: MessageSquarePlus,
-        title: '意见反馈',
-        description: '提交使用过程中遇到的问题或建议。',
-        children: [
-          { id: 'feedback-submit', title: '提交反馈', description: '提交新的意见或建议。' },
-        ],
-      },
       {
         id: 'disclaimer',
         icon: AlertTriangle,

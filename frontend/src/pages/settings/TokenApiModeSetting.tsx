@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 基础设置中的 Token 获取方式切换项。
  *
  * 功能：
@@ -189,7 +189,7 @@ export function TokenApiModeSetting({
             <option value="remote">远程接口</option>
           </select>
           {saving && (
-            <Loader2 className="pointer-events-none absolute right-8 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-[rgb(var(--color-primary))]" />
+            <Loader2 className="pointer-events-none absolute right-8 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-[rgb(var(--theme-primary-text))]" />
           )}
         </div>
       </div>
