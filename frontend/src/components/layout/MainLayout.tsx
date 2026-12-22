@@ -59,7 +59,7 @@ export function MainLayout() {
         <CatalogPanel section={section} activeItem={current?.item} folded={folded} onToggle={toggleFold} />
       )}
 
-      <main className="app-main">
+      <main className={cn('app-main', isChatNew && 'is-flush')}>
         {section && <MobileSectionTabs section={section} activeItem={current?.item} />}
         {/* 其他页面通过 Outlet 渲染，ChatNew 活跃时隐藏 */}
         <div style={{ display: isChatNew ? 'none' : undefined }}>

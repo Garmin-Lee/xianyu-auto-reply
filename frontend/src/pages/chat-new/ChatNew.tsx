@@ -1,11 +1,13 @@
 /**
  * 在线聊天 主页面
  *
- * 三栏布局：左侧账号列表 | 中间会话列表 | 右侧聊天记录
+ * 左栏账号 + 会话，中间聊天记录，右栏客户订单 + 快捷短语（选中会话后出现）；
+ * 不用卡片和边框，三栏直接铺在正文上，样式在 chatNew.css。
  * 支持多账号切换，基于WebSocket API获取数据
  */
-import { useEffect, useState, useRef, useCallback } from 'react'
-import { Loader2, LogIn, LogOut, MessageCircle, RefreshCw, User, ChevronUp, X, Send, AlertCircle, Ban, ImagePlus } from 'lucide-react'
+import { Fragment, useEffect, useLayoutEffect, useState, useRef, useCallback } from 'react'
+import { AlertCircle, ArrowUp, Ban, ImagePlus, Loader2, LogIn, LogOut, MessageCircle, RefreshCw, X } from 'lucide-react'
+import { cn } from '@/utils/cn'
 import { useUIStore } from '@/store/uiStore'
 import {
   getChatAccounts,
@@ -41,6 +43,7 @@ import { ConfirmModal } from '@/components/common/ConfirmModal'
 import { CustomerOrdersPanel } from './CustomerOrdersPanel'
 import { QuickPhrasesPanel } from './QuickPhrasesPanel'
 import { OrderDetailModal } from './OrderDetailModal'
+import './chatNew.css'
 
 /** 检查昵称是否为纯数字（如用户ID），纯数字视为无效昵称 */
 const isPureDigits = (name: string) => /^\d+$/.test(name)
@@ -51,6 +54,12 @@ const canRecallMessage = (message: ChatMessage) =>
   message.type !== 'system' &&
   Date.now() - toTimestampMs(message.time) >= 0 &&
   Date.now() - toTimestampMs(message.time) <= 120_000
+
+/** 买家头像，没有头像时显示昵称第一个字 */
+function Avatar({ src, name }: { src?: string; name: string }) {
+  if (src) return <img src={src} className="cx-avatar" alt="" />
+  return <span className="cx-avatar">{name.charAt(0).toUpperCase()}</span>
+}
 
 export function ChatNew() {
   const { addToast } = useUIStore()
@@ -119,7 +128,7 @@ export function ChatNew() {
   // 页面需要实时订阅的账号列表（手动连接成功后加入，刷新后自动恢复已连接账号）
   const [wsAccountIds, setWsAccountIds] = useState<string[]>([])
 
-  // 手机端 Tab 切换（桌面端 md+ 仍为四栏并排，本 state 不影响桌面布局）
+  // 窄屏 Tab 切换（宽屏三栏并排，本 state 不影响宽屏布局）
   type MobileTab = 'accounts' | 'convs' | 'chat' | 'tools'
   const [mobileTab, setMobileTab] = useState<MobileTab>('accounts')
 
@@ -841,7 +850,6 @@ export function ChatNew() {
   }
 
 
-  // 消息变化时自动滚动到底部
   const handleNoLogisticsDelivery = async (orderNo: string) => {
     if (!(await requestConfirm({ message: `确认将订单 ${orderNo} 标记为无物流发货吗？`, confirmText: '无物流发货' }))) return
     setConfirmingOrderNo(orderNo)
@@ -933,16 +941,36 @@ export function ChatNew() {
     }
   }
 
-  const prevMsgCountRef = useRef(0)
-  useEffect(() => {
-    if (!msgContainerRef.current) return
+  // ==================== 消息区滚动 ====================
+  const scrollRef = useRef({ lastKey: '', count: 0, height: 0, top: 0, atBottom: true })
+  /** 原来停在底部的继续停在底部（图片加载完、输入框变高时用） */
+  const keepAtBottom = useCallback(() => {
     const container = msgContainerRef.current
-    // 只有新增消息时才滚动（而不是加载历史）
-    if (messages.length > prevMsgCountRef.current || prevMsgCountRef.current === 0) {
-      container.scrollTop = container.scrollHeight
+    if (!container) return
+    if (scrollRef.current.atBottom) container.scrollTop = container.scrollHeight
+    scrollRef.current.height = container.scrollHeight
+  }, [])
+
+  // 换会话或有新消息时滚到底部；加载更早的消息时停在原来看的位置
+  useLayoutEffect(() => {
+    const container = msgContainerRef.current
+    const state = scrollRef.current
+    const last = messages[messages.length - 1]
+    const lastKey = last ? `${activeCid}:${last.messageId || last.time}` : ''
+    if (container) {
+      if (lastKey !== state.lastKey) {
+        state.atBottom = true
+        container.scrollTop = container.scrollHeight
+      } else if (messages.length > state.count) {
+        container.scrollTop += container.scrollHeight - state.height
+      }
+      state.height = container.scrollHeight
     }
-    prevMsgCountRef.current = messages.length
-  }, [messages])
+    state.lastKey = lastKey
+    state.count = messages.length
+  }, [messages, activeCid])
+
+  useLayoutEffect(keepAtBottom, [inputText, pendingImage, keepAtBottom])
 
   // ==================== 发送消息 ====================
   const sendMessageText = async (rawText: string, clearInput = false) => {
@@ -1181,485 +1209,424 @@ export function ChatNew() {
       d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
   }
 
+  /** 会话列表里的时间：今天显示时分，其他日子只显示日期 */
+  const formatListTime = (ts: number) => {
+    if (!ts) return ''
+    const d = new Date(ts)
+    return d.toDateString() === new Date().toDateString()
+      ? d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+      : d.toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' })
+  }
+
   // ==================== 渲染 ====================
-  // 手机端各 Tab 对应未读 / 状态提示
+  // 窄屏各 Tab 对应未读 / 状态提示
   const totalUnread = conversations.reduce((sum, c) => sum + (c.unreadCount || 0), 0)
   const tabItems: Array<{ key: MobileTab; label: string; badge?: number; disabled?: boolean }> = [
     { key: 'accounts', label: '账号' },
     { key: 'convs', label: '会话', badge: totalUnread, disabled: !activeAccountId },
     { key: 'chat', label: '聊天', disabled: !activeCid },
-    { key: 'tools', label: '工作区', disabled: !activeCid },
+    { key: 'tools', label: '订单', disabled: !activeCid },
   ]
 
   return (
-    <div className="flex flex-col chat-page-h">
-      {/* 手机端顶部 Tab 切换栏（桌面端隐藏） */}
-      <div className="md:hidden mb-2 flex bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 overflow-hidden">
-        {tabItems.map((item) => {
-          const active = mobileTab === item.key
-          return (
-            <button
-              key={item.key}
-              type="button"
-              disabled={item.disabled}
-              onClick={() => setMobileTab(item.key)}
-              className={`flex-1 py-2 text-xs font-medium transition-colors relative ${
-                active
-                  ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-300'
-                  : 'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700/40'
-              } disabled:opacity-40 disabled:cursor-not-allowed`}
-            >
-              {item.label}
-              {item.badge && item.badge > 0 ? (
-                <span className="absolute top-1 right-1/2 translate-x-6 bg-red-500 text-white text-[10px] rounded-full px-1 min-w-[16px] text-center">
-                  {item.badge > 99 ? '99+' : item.badge}
-                </span>
-              ) : null}
-            </button>
-          )
-        })}
-      </div>
-
-      <div className="flex flex-1 min-h-0 flex-col md:flex-row gap-3">
-      {/* 左侧：账号列表 */}
-      <div className={`${mobileTab === 'accounts' ? 'flex' : 'hidden'} md:flex w-full md:w-56 flex-shrink-0 bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 flex-col min-h-0`}>
-        <div className="p-3 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between">
-          <span className="font-medium text-sm text-gray-700 dark:text-gray-300">账号列表</span>
+    <div className="cx-page">
+      {/* 窄屏一次只看一栏，用上面的切换按钮切换；宽屏三栏并排 */}
+      <div className="cx-tabs">
+        {tabItems.map((item) => (
           <button
-            onClick={() => loadAccounts()}
-            className="p-1 hover:bg-gray-100 dark:hover:bg-gray-700 rounded"
-            title="刷新"
+            key={item.key}
+            type="button"
+            disabled={item.disabled}
+            onClick={() => setMobileTab(item.key)}
+            className={cn('cx-tab', mobileTab === item.key && 'is-active')}
           >
-            <RefreshCw className={`w-4 h-4 text-gray-500 ${loadingAccounts ? 'animate-spin' : ''}`} />
+            {item.label}
+            {!!item.badge && <span className="cx-badge">{item.badge > 99 ? '99+' : item.badge}</span>}
           </button>
-        </div>
-        <div
-          ref={accountListRef}
-          className="flex-1 overflow-y-auto p-2 space-y-1"
-          onScroll={(e) => {
-            const el = e.currentTarget
-            if (el.scrollHeight - el.scrollTop - el.clientHeight < 40) {
-              loadMoreAccounts()
-            }
-          }}
-        >
-          {loadingAccounts && accounts.length === 0 ? (
-            <div className="flex justify-center py-8">
-              <Loader2 className="w-5 h-5 animate-spin text-blue-500" />
-            </div>
-          ) : accounts.length === 0 ? (
-            <p className="text-center text-sm text-gray-400 py-8">暂无可用账号</p>
-          ) : (
-            <>
-              {accounts.map((acc) => (
-                <div
-                  key={acc.account_id}
-                  className={`p-2 rounded-lg transition-colors text-sm cursor-pointer ${
-                    activeAccountId === acc.account_id
-                      ? 'bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-700'
-                      : 'hover:bg-gray-50 dark:hover:bg-gray-700/50 border border-transparent'
-                  }`}
-                  onClick={() => handleSelectAccount(acc)}
-                  title={`${acc.display_name || acc.remark || acc.account_id}\n(${acc.account_id})`}
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2 min-w-0 flex-1">
-                      <User className="w-4 h-4 flex-shrink-0 text-gray-400" />
-                      <div className="min-w-0 flex-1">
-                        <span className="block truncate text-gray-700 dark:text-gray-300">
-                          {acc.display_name || acc.remark || acc.account_id}
-                        </span>
-                        {(acc.display_name || acc.remark) && (
-                          <span className="block truncate text-xs text-gray-400 dark:text-gray-500">
-                            {acc.remark && acc.remark !== acc.display_name ? acc.remark : acc.account_id}
-                          </span>
-                        )}
-                        {acc.owner && (
-                          <span className="block truncate text-xs text-blue-400 dark:text-blue-500">
-                            {acc.owner}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                    {acc.connected ? (
-                      <button
-                        onClick={(e) => { e.stopPropagation(); handleDisconnect(acc.account_id) }}
-                        className="p-1 text-red-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30 rounded"
-                        title="断开"
-                      >
-                        <LogOut className="w-3.5 h-3.5" />
-                      </button>
-                    ) : (
-                      <button
-                        onClick={(e) => { e.stopPropagation(); handleConnect(acc.account_id) }}
-                        disabled={!!connectingId}
-                        className="p-1 text-green-500 hover:text-green-700 hover:bg-green-50 dark:hover:bg-green-900/30 rounded disabled:opacity-50"
-                        title="连接"
-                      >
-                        {connectingId === acc.account_id ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <LogIn className="w-3.5 h-3.5" />
-                        )}
-                      </button>
-                    )}
-                  </div>
-                  <div className="mt-1 flex items-center gap-1">
-                    <span
-                      className={`inline-block w-1.5 h-1.5 rounded-full ${
-                        acc.connected ? 'bg-green-500' : acc.status !== 'active' ? 'bg-orange-400' : 'bg-gray-300'
-                      }`}
-                    />
-                    <span className="text-xs text-gray-400">
-                      {acc.connected ? '已连接' : acc.status !== 'active' ? '已禁用' : '未连接'}
-                    </span>
-                  </div>
-                </div>
-              ))}
-              {accountHasMore && (
-                <button
-                  onClick={loadMoreAccounts}
-                  disabled={loadingAccounts}
-                  className="w-full py-2 text-xs text-blue-500 hover:bg-gray-50 dark:hover:bg-gray-700/30 disabled:opacity-50"
-                >
-                  {loadingAccounts ? '加载中...' : '加载更多'}
-                </button>
-              )}
-            </>
-          )}
-        </div>
+        ))}
       </div>
 
-      {/* 中间：会话列表 */}
-      <div className={`${mobileTab === 'convs' ? 'flex' : 'hidden'} md:flex w-full md:w-72 flex-shrink-0 bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 flex-col min-h-0`}>
-        <div className="p-3 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between">
-          <span className="font-medium text-sm text-gray-700 dark:text-gray-300">会话列表</span>
-          {activeAccountId && (
-            <button
-              onClick={() => { setConvCursor(null); loadConversations(activeAccountId) }}
-              className="p-1 hover:bg-gray-100 dark:hover:bg-gray-700 rounded"
-              title="刷新会话"
+      <div className="cx-body" data-tab={mobileTab}>
+        {/* 左栏：账号 + 会话 */}
+        <aside className="cx-side" aria-label="账号和会话">
+          <section className="cx-accounts">
+            <div className="cx-side-head">
+              <h1>在线聊天</h1>
+              <button type="button" onClick={() => loadAccounts()} className="cx-icon-btn" title="刷新账号" aria-label="刷新账号">
+                <RefreshCw className={loadingAccounts ? 'animate-spin' : ''} />
+              </button>
+            </div>
+            <div
+              ref={accountListRef}
+              className="cx-list"
+              onScroll={(e) => {
+                const el = e.currentTarget
+                if (el.scrollHeight - el.scrollTop - el.clientHeight < 40) {
+                  loadMoreAccounts()
+                }
+              }}
             >
-              <RefreshCw className={`w-4 h-4 text-gray-500 ${loadingConvs ? 'animate-spin' : ''}`} />
-            </button>
-          )}
-        </div>
-        <div
-          className="flex-1 overflow-y-auto"
-          onScroll={(e) => {
-            const el = e.currentTarget
-            if (el.scrollHeight - el.scrollTop - el.clientHeight < 40 && convHasMore && !loadingConvs && activeAccountId) {
-              loadConversations(activeAccountId, true)
-            }
-          }}
-        >
-          {!activeAccountId ? (
-            <p className="text-center text-sm text-gray-400 py-12">请先选择账号</p>
-          ) : loadingConvs && conversations.length === 0 ? (
-            <div className="flex justify-center py-12">
-              <Loader2 className="w-5 h-5 animate-spin text-blue-500" />
-            </div>
-          ) : conversations.length === 0 ? (
-            <p className="text-center text-sm text-gray-400 py-12">
-              {accounts.find((a) => a.account_id === activeAccountId)?.connected
-                ? '暂无会话'
-                : '请先连接账号'}
-            </p>
-          ) : (
-            <>
-              {conversations.map((conv, idx) => (
-                <div
-                  key={conv.cid || `conv-${idx}`}
-                  className={`px-3 py-2.5 cursor-pointer border-b border-gray-100 dark:border-gray-700/50 transition-colors ${
-                    activeCid === conv.cid
-                      ? 'bg-blue-50 dark:bg-blue-900/20'
-                      : 'hover:bg-gray-50 dark:hover:bg-gray-700/30'
-                  }`}
-                  onClick={() => handleSelectConversation(conv.cid)}
-                >
-                  <div className="flex items-center gap-2">
-                    {conv.otherUserAvatar ? (
-                      <img
-                        src={conv.otherUserAvatar}
-                        className="w-9 h-9 rounded-full flex-shrink-0 object-cover"
-                        alt=""
-                      />
-                    ) : (
-                      <div className="w-9 h-9 rounded-full bg-gray-200 dark:bg-gray-600 flex items-center justify-center flex-shrink-0">
-                        <User className="w-5 h-5 text-gray-400" />
-                      </div>
-                    )}
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm font-medium text-gray-800 dark:text-gray-200 truncate">
-                          {conv.otherUserName || conv.otherUserId || '未知用户'}
-                        </span>
-                        <span className="text-xs text-gray-400 flex-shrink-0 ml-2">
-                          {formatTime(conv.lastMessageTime)}
-                        </span>
-                      </div>
-                      {conv.itemTitle && (
-                        <div className="text-xs text-blue-400 truncate mt-0.5">
-                          {conv.itemTitle}
-                        </div>
-                      )}
-                      <div className="flex items-center justify-between mt-0.5">
-                        <span className="text-xs text-gray-400 truncate">
-                          {conv.lastMessageSummary || '暂无消息'}
-                        </span>
-                        {conv.unreadCount > 0 && (
-                          <span className="ml-2 flex-shrink-0 bg-red-500 text-white text-xs rounded-full px-1.5 min-w-[18px] text-center">
-                            {conv.unreadCount > 99 ? '99+' : conv.unreadCount}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              ))}
-              {convHasMore && (
-                <button
-                  onClick={() => loadConversations(activeAccountId, true)}
-                  disabled={loadingConvs}
-                  className="w-full py-2 text-xs text-blue-500 hover:bg-gray-50 dark:hover:bg-gray-700/30 disabled:opacity-50"
-                >
-                  {loadingConvs ? '加载中...' : '加载更多'}
-                </button>
-              )}
-            </>
-          )}
-        </div>
-      </div>
-
-      {/* 右侧：聊天记录 */}
-      <div className={`${mobileTab === 'chat' ? 'flex' : 'hidden'} md:flex flex-1 min-w-0 min-h-0 bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 flex-col`}>
-        {/* 聊天头部 */}
-        <div className="p-3 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-          <MessageCircle className="w-4 h-4 text-gray-500" />
-          <span className="font-medium text-sm text-gray-700 dark:text-gray-300">
-            {activeCid
-              ? conversations.find((c) => c.cid === activeCid)?.otherUserName || '聊天记录'
-              : '聊天记录'}
-          </span>
-          </div>
-          {activeCid && (
-            <button onClick={handleBlacklistCustomer} disabled={blacklisting} className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded border border-red-200 text-red-500 hover:bg-red-50 disabled:opacity-40" title={isOfficiallyBlocked ? '解除闲鱼官方黑名单' : '加入闲鱼官方黑名单'}>
-              {blacklisting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Ban className="w-3.5 h-3.5" />}
-              {isOfficiallyBlocked ? '解除黑名单' : '加入黑名单'}
-            </button>
-          )}
-        </div>
-        {/* 消息区域 */}
-        <div ref={msgContainerRef} className="flex-1 overflow-y-auto p-4 space-y-3">
-          {!activeCid ? (
-            <p className="text-center text-sm text-gray-400 py-12">请选择一个会话查看聊天记录</p>
-          ) : loadingMsgs && messages.length === 0 ? (
-            <div className="flex justify-center py-12">
-              <Loader2 className="w-5 h-5 animate-spin text-blue-500" />
-            </div>
-          ) : (
-            <>
-              {/* 加载更多历史 */}
-              {msgHasMore && (
-                <div className="text-center">
-                  <button
-                    onClick={() => loadMessages(activeAccountId, activeCid, true)}
-                    disabled={loadingMsgs}
-                    className="inline-flex items-center gap-1 text-xs text-blue-500 hover:underline disabled:opacity-50"
-                  >
-                    <ChevronUp className="w-3 h-3" />
-                    {loadingMsgs ? '加载中...' : '加载更早的消息'}
-                  </button>
-                </div>
-              )}
-              {messages.map((msg, idx) => (
-                <div
-                  key={msg.messageId || idx}
-                  className={`flex ${msg.isSelf ? 'justify-end' : 'justify-start'}`}
-                >
-                  <div className={`max-w-[70%] ${msg.isSelf ? 'order-1' : ''}`}>
-                    {/* 发送者名称 */}
-                    <div
-                      className={`text-xs text-gray-400 mb-1 ${
-                        msg.isSelf ? 'text-right' : 'text-left'
-                      }`}
-                    >
-                      {msg.senderName}
-                      <span className="ml-2">{formatTime(msg.time)}</span>
-                    </div>
-                    {/* 消息气泡（失败的本地消息在气泡前显示红色感叹号，点击查看原因） */}
-                    <div className={`flex items-center gap-1.5 ${msg.isSelf ? 'flex-row-reverse' : ''}`}>
-                      <div
-                        className={`rounded-lg px-3 py-2 text-sm break-words ${
-                          msg.isSelf
-                            ? 'bg-blue-500 text-white'
-                            : 'bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-200'
-                        } ${msg.type === 'system' ? '!bg-gray-200 dark:!bg-gray-600 text-center text-gray-500 dark:text-gray-400 text-xs' : ''}`}
-                      >
-                        {msg.type === 'image' && msg.images.length > 0 ? (
-                          <div className="space-y-1">
-                            {msg.images.map((url, i) => (
-                              <img
-                                key={i}
-                                src={url}
-                                className="max-w-full rounded max-h-48 object-contain cursor-pointer hover:opacity-80 transition-opacity"
-                                alt="图片消息"
-                                onClick={() => setPreviewImage(url)}
-                              />
-                            ))}
-                          </div>
-                        ) : (
-                          <span className="whitespace-pre-wrap">{msg.text}</span>
-                        )}
-                      </div>
-                      {msg.isSelf && msg.failed && (
+              {loadingAccounts && accounts.length === 0 ? (
+                <div className="cx-empty"><Loader2 className="cx-spin" /></div>
+              ) : accounts.length === 0 ? (
+                <p className="cx-empty">暂无可用账号</p>
+              ) : (
+                <>
+                  {accounts.map((acc) => {
+                    const name = acc.display_name || acc.remark || acc.account_id
+                    const statusText = acc.connected ? '已连接' : acc.status !== 'active' ? '已禁用' : '未连接'
+                    return (
+                      <div key={acc.account_id} className={cn('cx-account', activeAccountId === acc.account_id && 'is-active')}>
                         <button
                           type="button"
-                          title="发送失败，点击查看原因"
-                          onClick={() =>
-                            addToast({ message: msg.failReason || '发送失败', type: 'error' })
-                          }
-                          className="flex-shrink-0 text-red-500 hover:text-red-600 transition-colors"
+                          className="cx-row"
+                          onClick={() => handleSelectAccount(acc)}
+                          title={`${name}\n${acc.account_id}\n${statusText}`}
                         >
-                          <AlertCircle className="w-4 h-4" />
+                          <span className="cx-avatar">
+                            {name.charAt(0).toUpperCase()}
+                            <i className={cn('cx-dot', acc.connected ? 'is-on' : acc.status !== 'active' && 'is-warn')} />
+                          </span>
+                          <span className="cx-row-text">
+                            <span className="cx-row-title">{name}</span>
+                            <span className="cx-row-sub">
+                              {!acc.connected && `${statusText} · `}
+                              {acc.remark && acc.remark !== name ? acc.remark : acc.account_id}
+                            </span>
+                          </span>
                         </button>
-                      )}
-                    </div>
-                    {canRecallMessage(msg) && (
-                      <div className="mt-1 text-right">
-                        <button
-                          onClick={() => handleRecallMessage(msg)}
-                          disabled={!!recallingMessageId}
-                          className="text-xs text-gray-400 hover:text-red-500 disabled:opacity-40"
-                        >
-                          {recallingMessageId === msg.messageId ? '撤回中...' : '撤回'}
-                        </button>
+                        {acc.connected ? (
+                          <button
+                            type="button"
+                            onClick={() => handleDisconnect(acc.account_id)}
+                            className="cx-icon-btn cx-row-action is-danger"
+                            title="断开"
+                            aria-label={`断开 ${name}`}
+                          >
+                            <LogOut />
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleConnect(acc.account_id)}
+                            disabled={!!connectingId}
+                            className="cx-icon-btn cx-row-action is-shown"
+                            title="连接"
+                            aria-label={`连接 ${name}`}
+                          >
+                            {connectingId === acc.account_id ? <Loader2 className="animate-spin" /> : <LogIn />}
+                          </button>
+                        )}
                       </div>
+                    )
+                  })}
+                  {accountHasMore && (
+                    <button type="button" onClick={loadMoreAccounts} disabled={loadingAccounts} className="cx-more">
+                      {loadingAccounts ? '加载中...' : '加载更多'}
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+          </section>
+
+          {activeAccountId && (
+            <section className="cx-convs">
+              <div className="cx-group-head">
+                <span>会话</span>
+                <button
+                  type="button"
+                  onClick={() => { setConvCursor(null); loadConversations(activeAccountId) }}
+                  className="cx-icon-btn"
+                  title="刷新会话"
+                  aria-label="刷新会话"
+                >
+                  <RefreshCw className={loadingConvs ? 'animate-spin' : ''} />
+                </button>
+              </div>
+              <div
+                className="cx-list"
+                onScroll={(e) => {
+                  const el = e.currentTarget
+                  if (el.scrollHeight - el.scrollTop - el.clientHeight < 40 && convHasMore && !loadingConvs && activeAccountId) {
+                    loadConversations(activeAccountId, true)
+                  }
+                }}
+              >
+                {loadingConvs && conversations.length === 0 ? (
+                  <div className="cx-empty"><Loader2 className="cx-spin" /></div>
+                ) : conversations.length === 0 ? (
+                  <p className="cx-empty">
+                    {accounts.find((a) => a.account_id === activeAccountId)?.connected ? '暂无会话' : '账号未连接'}
+                  </p>
+                ) : (
+                  <>
+                    {conversations.map((conv, idx) => {
+                      const name = conv.otherUserName || conv.otherUserId || '未知用户'
+                      return (
+                        <button
+                          type="button"
+                          key={conv.cid || `conv-${idx}`}
+                          className={cn('cx-row', activeCid === conv.cid && 'is-active')}
+                          onClick={() => handleSelectConversation(conv.cid)}
+                          title={conv.itemTitle || undefined}
+                        >
+                          <Avatar src={conv.otherUserAvatar} name={name} />
+                          <span className="cx-row-text">
+                            <span className="cx-row-line">
+                              <span className="cx-row-title">{name}</span>
+                              <span className="cx-row-time">{formatListTime(conv.lastMessageTime)}</span>
+                            </span>
+                            <span className="cx-row-line">
+                              <span className="cx-row-sub">{conv.lastMessageSummary || '暂无消息'}</span>
+                              {conv.unreadCount > 0 && (
+                                <span className="cx-badge">{conv.unreadCount > 99 ? '99+' : conv.unreadCount}</span>
+                              )}
+                            </span>
+                          </span>
+                        </button>
+                      )
+                    })}
+                    {convHasMore && (
+                      <button
+                        type="button"
+                        onClick={() => loadConversations(activeAccountId, true)}
+                        disabled={loadingConvs}
+                        className="cx-more"
+                      >
+                        {loadingConvs ? '加载中...' : '加载更多'}
+                      </button>
                     )}
-                  </div>
-                </div>
-              ))}
-            </>
+                  </>
+                )}
+              </div>
+            </section>
           )}
-        </div>
-        {/* 底部输入框 */}
-        {activeCid && (
-          <div className="p-3 border-t border-gray-200 dark:border-gray-700">
-            <input
-              ref={imageInputRef}
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={handleImageSelected}
-            />
-            {pendingImage && (
-              <div className="mb-2 inline-flex items-start gap-2 rounded-lg border border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700/50 p-2">
-                <img
-                  src={pendingImage.previewUrl}
-                  className="h-20 w-20 rounded object-contain bg-white dark:bg-gray-800 cursor-pointer"
-                  alt="待发送图片"
-                  onClick={() => setPreviewImage(pendingImage.previewUrl)}
-                />
-                <div className="min-w-0 max-w-44">
-                  <div className="truncate text-xs text-gray-600 dark:text-gray-300">{pendingImage.file.name}</div>
-                  <div className="mt-1 text-xs text-gray-400">点击发送按钮后发送图片</div>
+        </aside>
+
+        {/* 中间：聊天记录 */}
+        <section className="cx-chat" aria-label="聊天记录">
+          {!activeCid ? (
+            <div className="cx-blank">
+              <MessageCircle />
+              <span>未选择会话</span>
+            </div>
+          ) : (
+            <>
+              <header className="cx-chat-head">
+                <div className="cx-chat-who">
+                  <b>{activeConversation?.otherUserName || '聊天记录'}</b>
+                  {activeConversation?.itemTitle && <span title={activeConversation.itemTitle}>{activeConversation.itemTitle}</span>}
                 </div>
                 <button
                   type="button"
-                  onClick={clearPendingImage}
-                  disabled={sending}
-                  title="移除待发送图片"
-                  className="rounded p-1 text-gray-400 hover:bg-gray-200 hover:text-gray-600 dark:hover:bg-gray-600 dark:hover:text-gray-200 disabled:opacity-50"
+                  onClick={handleBlacklistCustomer}
+                  disabled={blacklisting}
+                  className={cn('cx-btn is-ghost', !isOfficiallyBlocked && 'is-danger')}
                 >
-                  <X className="w-4 h-4" />
+                  {blacklisting ? <Loader2 className="animate-spin" /> : <Ban />}
+                  {isOfficiallyBlocked ? '解除黑名单' : '加入黑名单'}
                 </button>
-              </div>
-            )}
-            <div className="flex items-end gap-2">
-              <button
-                type="button"
-                onClick={handlePickImage}
-                disabled={sending}
-                title="发送图片"
-                className="flex-shrink-0 flex items-center justify-center w-9 h-9 text-gray-500 dark:text-gray-300 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-              >
-                <ImagePlus className="w-4 h-4" />
-              </button>
-              <textarea
-                value={inputText}
-                onChange={(e) => setInputText(e.target.value)}
-                onPaste={handlePasteImage}
-                onKeyDown={(e) => {
-                  // Enter 发送；Shift+Enter / Ctrl+Enter 在输入框内换行
-                  // 中文输入法选词阶段的回车（compositionend 前）不触发发送
-                  const isComposing = e.nativeEvent.isComposing || (e as any).keyCode === 229
-                  if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !isComposing) {
-                    e.preventDefault()
-                    handleSendMessage()
-                  }
+              </header>
+
+              <div
+                ref={msgContainerRef}
+                className="cx-msgs"
+                onScroll={(e) => {
+                  // 往上滚才算离开底部；内容变高（图片加载完）不算
+                  const el = e.currentTarget
+                  const state = scrollRef.current
+                  if (el.scrollHeight - el.scrollTop - el.clientHeight < 24) state.atBottom = true
+                  else if (el.scrollTop < state.top) state.atBottom = false
+                  state.top = el.scrollTop
                 }}
-                placeholder="输入消息...（Shift+Enter 换行，Enter 发送）"
-                disabled={sending}
-                rows={1}
-                className="flex-1 px-3 py-2 text-sm leading-5 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-200 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 resize-none max-h-32 overflow-y-auto whitespace-pre-wrap"
-              />
-              <button
-                onClick={handleSendMessage}
-                disabled={sending || (!inputText.trim() && !pendingImage)}
-                className="flex-shrink-0 flex items-center gap-1 px-4 h-9 text-sm font-medium text-white bg-blue-500 rounded-lg hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >
-                {sending ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <Send className="w-4 h-4" />
-                )}
-                发送
-              </button>
-            </div>
-          </div>
+                <div className="cx-msgs-inner">
+                  {loadingMsgs && messages.length === 0 ? (
+                    <div className="cx-empty"><Loader2 className="cx-spin" /></div>
+                  ) : (
+                    <>
+                      {msgHasMore && (
+                        <button
+                          type="button"
+                          onClick={() => loadMessages(activeAccountId, activeCid, true)}
+                          disabled={loadingMsgs}
+                          className="cx-more"
+                        >
+                          {loadingMsgs ? '加载中...' : '加载更早的消息'}
+                        </button>
+                      )}
+                      {messages.map((msg, idx) => {
+                        const prev = messages[idx - 1]
+                        // 隔了五分钟以上才显示一次时间；同一个人连着发的只在第一条带头像
+                        const showTime = !prev || Math.abs(toTimestampMs(msg.time) - toTimestampMs(prev.time)) > 5 * 60_000
+                        const isFirst = showTime || !prev || prev.isSelf !== msg.isSelf || prev.type === 'system'
+                        const isImage = msg.type === 'image' && msg.images.length > 0
+                        return (
+                          <Fragment key={msg.messageId || idx}>
+                            {showTime && <div className="cx-time">{formatTime(msg.time)}</div>}
+                            {msg.type === 'system' ? (
+                              <div className="cx-system">{msg.text}</div>
+                            ) : (
+                              <div className={cn('cx-msg', msg.isSelf ? 'is-self' : 'is-other', isFirst && 'is-first')}>
+                                {!msg.isSelf && (
+                                  <span className="cx-msg-avatar">
+                                    {isFirst && (
+                                      <Avatar
+                                        src={activeConversation?.otherUserAvatar}
+                                        name={activeConversation?.otherUserName || msg.senderName || '?'}
+                                      />
+                                    )}
+                                  </span>
+                                )}
+                                {canRecallMessage(msg) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRecallMessage(msg)}
+                                    disabled={!!recallingMessageId}
+                                    className="cx-recall"
+                                  >
+                                    {recallingMessageId === msg.messageId ? '撤回中...' : '撤回'}
+                                  </button>
+                                )}
+                                {msg.isSelf && msg.failed && (
+                                  <button
+                                    type="button"
+                                    title={msg.failReason || '发送失败'}
+                                    aria-label="发送失败"
+                                    onClick={() => addToast({ message: msg.failReason || '发送失败', type: 'error' })}
+                                    className="cx-failed"
+                                  >
+                                    <AlertCircle />
+                                  </button>
+                                )}
+                                <div className={cn('cx-bubble', isImage && 'is-image')} title={formatTime(msg.time)}>
+                                  {isImage ? (
+                                    msg.images.map((url, i) => (
+                                      <img key={i} src={url} alt="图片消息" onLoad={keepAtBottom} onClick={() => setPreviewImage(url)} />
+                                    ))
+                                  ) : (
+                                    msg.text
+                                  )}
+                                </div>
+                              </div>
+                            )}
+                          </Fragment>
+                        )
+                      })}
+                    </>
+                  )}
+                </div>
+              </div>
+
+              <div className="cx-composer-wrap">
+                <div className="cx-composer">
+                  <input
+                    ref={imageInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={handleImageSelected}
+                  />
+                  {pendingImage && (
+                    <div className="cx-pending">
+                      <img
+                        src={pendingImage.previewUrl}
+                        alt="待发送图片"
+                        onClick={() => setPreviewImage(pendingImage.previewUrl)}
+                      />
+                      <button type="button" onClick={clearPendingImage} disabled={sending} title="移除图片" aria-label="移除图片">
+                        <X />
+                      </button>
+                    </div>
+                  )}
+                  <div className="cx-composer-row">
+                    <button
+                      type="button"
+                      onClick={handlePickImage}
+                      disabled={sending}
+                      title="发送图片"
+                      aria-label="发送图片"
+                      className="cx-icon-btn is-lg"
+                    >
+                      <ImagePlus />
+                    </button>
+                    <textarea
+                      value={inputText}
+                      onChange={(e) => setInputText(e.target.value)}
+                      onPaste={handlePasteImage}
+                      onKeyDown={(e) => {
+                        // Enter 发送；Shift+Enter / Ctrl+Enter 在输入框内换行
+                        // 中文输入法选词阶段的回车（compositionend 前）不触发发送
+                        const isComposing = e.nativeEvent.isComposing || (e as any).keyCode === 229
+                        if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !isComposing) {
+                          e.preventDefault()
+                          handleSendMessage()
+                        }
+                      }}
+                      placeholder="输入消息"
+                      aria-label="输入消息"
+                      disabled={sending}
+                      rows={1}
+                    />
+                    <button
+                      type="button"
+                      onClick={handleSendMessage}
+                      disabled={sending || (!inputText.trim() && !pendingImage)}
+                      title="发送"
+                      aria-label="发送"
+                      className="cx-send"
+                    >
+                      {sending ? <Loader2 className="animate-spin" /> : <ArrowUp />}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+        </section>
+
+        {/* 右栏：客户订单 + 快捷短语，选中会话后才出现 */}
+        {activeCid && (
+          <aside className="cx-tools" aria-label="订单和短语">
+            <CustomerOrdersPanel
+              orders={customerOrders}
+              loading={loadingOrders}
+              deliveringOrderNo={deliveringOrderNo}
+              confirmingOrderNo={confirmingOrderNo}
+              cancellingOrderNo={cancellingOrderNo}
+              loadingOrderDetail={loadingOrderDetail}
+              onSync={handleSyncOrders}
+              onViewDetail={handleViewOrderDetail}
+              onCancel={handleCancelOrder}
+              onNoLogistics={handleNoLogisticsDelivery}
+              onDeliver={handleDeliverOrder}
+            />
+            <QuickPhrasesPanel
+              phrases={quickPhrases}
+              sending={sending}
+              editingPhraseId={editingPhraseId}
+              phraseTitle={phraseTitle}
+              phraseContent={phraseContent}
+              savingPhrase={savingPhrase}
+              onSend={(content) => sendMessageText(content)}
+              onEdit={(phrase) => { setEditingPhraseId(phrase.id); setPhraseTitle(phrase.title); setPhraseContent(phrase.content) }}
+              onDelete={handleDeletePhrase}
+              onReset={resetPhraseForm}
+              onTitleChange={setPhraseTitle}
+              onContentChange={setPhraseContent}
+              onSave={handleSavePhrase}
+            />
+          </aside>
         )}
       </div>
-      {/* 图片预览弹窗 */}
-      {/* 右侧工作区：客户订单 + 快捷短语 */}
-      <div className={`${mobileTab === 'tools' ? 'flex' : 'hidden'} md:flex w-full md:w-80 flex-shrink-0 min-h-0 flex-col gap-3 overflow-y-auto md:overflow-visible`}>
-        <CustomerOrdersPanel
-          activeCid={activeCid}
-          orders={customerOrders}
-          loading={loadingOrders}
-          deliveringOrderNo={deliveringOrderNo}
-          confirmingOrderNo={confirmingOrderNo}
-          cancellingOrderNo={cancellingOrderNo}
-          loadingOrderDetail={loadingOrderDetail}
-          onSync={handleSyncOrders}
-          onViewDetail={handleViewOrderDetail}
-          onCancel={handleCancelOrder}
-          onNoLogistics={handleNoLogisticsDelivery}
-          onDeliver={handleDeliverOrder}
-        />
-        <QuickPhrasesPanel
-          phrases={quickPhrases}
-          activeCid={activeCid}
-          sending={sending}
-          editingPhraseId={editingPhraseId}
-          phraseTitle={phraseTitle}
-          phraseContent={phraseContent}
-          savingPhrase={savingPhrase}
-          onSend={(content) => sendMessageText(content)}
-          onEdit={(phrase) => { setEditingPhraseId(phrase.id); setPhraseTitle(phrase.title); setPhraseContent(phrase.content) }}
-          onDelete={handleDeletePhrase}
-          onReset={resetPhraseForm}
-          onTitleChange={setPhraseTitle}
-          onContentChange={setPhraseContent}
-          onSave={handleSavePhrase}
-        />
-      </div>
-      </div>
+
       <OrderDetailModal
         order={orderDetail}
         fallbackBuyerNick={activeConversation?.otherUserName}
         onClose={() => setOrderDetail(null)}
       />
+      {/* 图片预览弹窗 */}
       {previewImage && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/70"

@@ -21,16 +21,16 @@ export function OrderDetailModal({ order, fallbackBuyerNick, onClose }: OrderDet
   if (!order) return null
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="w-full max-w-lg rounded-xl bg-white dark:bg-gray-800 shadow-xl">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200 dark:border-gray-700">
+      <div className="cx-modal">
+        <div className="flex items-center justify-between px-5 pt-4">
           <div>
             <h3 className="font-semibold text-gray-800 dark:text-gray-100">订单详情</h3>
             <p className="mt-0.5 text-xs text-gray-400">{order.order_id}</p>
           </div>
-          <button onClick={onClose} className="p-1 rounded hover:bg-gray-100 dark:hover:bg-gray-700"><X className="w-5 h-5" /></button>
+          <button type="button" onClick={onClose} className="cx-icon-btn is-lg" title="关闭" aria-label="关闭"><X /></button>
         </div>
         <div className="p-5 space-y-4 text-sm">
-          <div className="rounded-lg bg-gray-50 dark:bg-gray-700/50 p-3">
+          <div className="cx-modal-item">
             <div className="font-medium text-gray-800 dark:text-gray-100">{order.item_title || order.item_id}</div>
             <div className="mt-2 grid grid-cols-2 gap-2 text-gray-500">
               <span>实收：<b className="text-red-500">¥{order.amount}</b></span>

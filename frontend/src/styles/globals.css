@@ -998,7 +998,5 @@
 .more-link.is-active { background: var(--shell-hover); color: var(--shell-ink); font-weight: 600; box-shadow: inset 0 0 0 1px var(--hair); }
 .more-link.danger, .more-link.danger svg { color: #dc2626; }
 
-/* 在线聊天占满正文的高度（减去正文上下留白；手机再减去底部标签栏） */
-.chat-page-h { height: calc(100dvh - var(--tabbar-h) - 28px - env(safe-area-inset-bottom)); min-height: 420px; }
-@media (min-width: 768px) { .chat-page-h { height: calc(100vh - 44px); } }
-@media (min-width: 1280px) { .chat-page-h { height: calc(100vh - 56px); } }
+/* 在线聊天自己铺满整块「纸」，正文不留边（手机只留出底部标签栏） */
+.app-main.is-flush { padding: 0; }
