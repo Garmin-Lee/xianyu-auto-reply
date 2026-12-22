@@ -18,7 +18,7 @@ from loguru import logger
 from common.utils.xianyu_utils import decrypt
 from common.utils.xianyu_message_parser import load_content_json, parse_content_payloads
 
-from .rich_content import is_notice_session, parse_rich_content
+from .rich_content import is_notice_session, parse_rich_content, updated_button
 
 
 class PushMessageParser:
@@ -82,7 +82,7 @@ class PushMessageParser:
                 if isinstance(msg_6, dict) and "3" in msg_6:
                     return self._parse_card_chat(msg_1, msg_6)
 
-            receipt = self._parse_read_receipt(msg)
+            receipt = self._parse_read_receipt(msg) or self._parse_order_tag(msg)
             if receipt:
                 return receipt
 
@@ -222,40 +222,25 @@ class PushMessageParser:
             logger.warning(f"【{self.account_id}】解析卡片推送失败: {e}")
             return None
 
-    def _parse_card_update(self, msg: dict, msg_4: dict) -> Optional[dict]:
-        """解析卡片更新推送消息（如付款状态变更）"""
-        try:
-            reminder = msg_4.get("reminderContent", "")
-            sender_id_raw = str(msg_4.get("senderUserId", "") or "")
-            # 去掉 @goofish 后缀
-            sender_id = sender_id_raw.split("@")[0] if "@" in sender_id_raw else sender_id_raw
-            title = str(msg_4.get("reminderTitle", "") or "系统")
-            cid_raw = str(msg.get("2", ""))
-            cid = cid_raw.split("@")[0] if "@" in cid_raw else cid_raw
-            msg_time = msg.get("5", 0)
+    def _parse_card_update(self, msg: dict, extension: dict) -> Optional[dict]:
+        """之前发过的卡片状态变了（如「去发货」变成「已发货」），不是新消息：1 消息ID、2 会话ID、4 消息扩展"""
+        button = updated_button(extension)
+        cid = str(msg.get("2") or "").split("@")[0]
+        logger.info(f"【{self.account_id}】[推送-卡片更新] cid={cid}, 标题={extension.get('reminderTitle')}, 按钮={button}")
+        return {"event": "card_updated", "cid": cid, "messageId": msg["1"], "button": button}
 
-            logger.info(
-                f"【{self.account_id}】[推送-卡片更新] cid={cid}, "
-                f"标题={title}, 内容: {reminder}"
-            )
-
-            return {
-                "event": "new_message",
-                "cid": cid,
-                "message": {
-                    "messageId": str(msg.get("3", "") or ""),
-                    "senderId": sender_id,
-                    "senderName": "",
-                    "isSelf": sender_id == self.myid,
-                    "type": "text",
-                    "text": reminder,
-                    "images": [],
-                    "time": msg_time,
-                },
-            }
-        except Exception as e:
-            logger.warning(f"【{self.account_id}】解析卡片更新推送失败: {e}")
+    @staticmethod
+    def _parse_order_tag(msg: dict) -> Optional[dict]:
+        """会话的订单标签变了（如「交易关闭」）：1 会话ID、3 会话扩展"""
+        extension = msg.get("3")
+        if not isinstance(msg.get("1"), str) or not isinstance(extension, dict) or "redReminder" not in extension:
             return None
+        return {
+            "event": "order_tag",
+            "cid": msg["1"].split("@")[0],
+            "orderTag": str(extension.get("redReminder") or ""),
+            "orderTagStyle": str(extension.get("redReminderStyle") or ""),
+        }
 
     @staticmethod
     def _decode_rich_content(msg_1: dict, extension: dict) -> Optional[dict]:

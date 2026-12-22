@@ -344,6 +344,19 @@ export function ChatNew() {
     if (accountId === activeAccountIdRef.current && cid === activeCidRef.current) setMessages(mark)
   }, [])
 
+  // 卡片状态变了：改原来那张卡片，不当成新消息；订单状态也跟着变了，刷新右侧订单
+  const handleWsCardUpdated = useCallback((accountId: string, cid: string, messageId: string, button: string) => {
+    const update = (msgs: ChatMessage[]) => msgs.map((m) => (
+      m.messageId === messageId && m.card && button ? { ...m, card: { ...m.card, button } } : m
+    ))
+    const cache = msgsCacheRef.current[accountId]?.[cid]
+    if (cache) cache.msgs = update(cache.msgs)
+    if (accountId === activeAccountIdRef.current && cid === activeCidRef.current) {
+      setMessages(update)
+      setOrderSignal((n) => n + 1)
+    }
+  }, [])
+
   // WebSocket 断连时刷新账号状态，保留订阅以等待 IM 临时离线后恢复
   // （节流：最多每 5 秒刷一次，避免网络抖动时请求风暴）
   const lastDisconnectRefreshRef = useRef(0)
@@ -380,6 +393,7 @@ export function ChatNew() {
     accountIds: wsAccountIds,
     onNewMessage: handleWsNewMessage,
     onMessagesRead: handleWsMessagesRead,
+    onCardUpdated: handleWsCardUpdated,
     onConversationsChanged: handleConversationsChanged,
     onConnected: handleWsConnected,
     onDisconnect: handleWsDisconnect,

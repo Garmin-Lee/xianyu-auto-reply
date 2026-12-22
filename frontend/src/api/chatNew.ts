@@ -297,7 +297,10 @@ export const deleteQuickPhrase = async (id: number): Promise<{ success: boolean;
 
 /** WebSocket 推送消息（新消息事件） */
 export interface WsPushMessage {
-  event: 'new_message' | 'message_read' | 'conversations_changed' | 'connected' | 'pong'
+  event: 'new_message' | 'message_read' | 'card_updated' | 'conversations_changed' | 'connected' | 'pong'
+  /** card_updated：哪条消息的卡片、按钮变成了什么 */
+  messageId?: string
+  button?: string
   /** message_read：对方刚看过的消息 */
   messageIds?: string[]
   cid?: string

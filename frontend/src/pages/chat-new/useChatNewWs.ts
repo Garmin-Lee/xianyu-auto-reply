@@ -29,7 +29,9 @@ interface UseChatNewWsOptions {
   onNewMessage: (accountId: string, cid: string, msg: ChatMessage, push: WsPushMessage) => void
   /** 对方看了我们发的消息 */
   onMessagesRead: (accountId: string, cid: string, messageIds: string[]) => void
-  /** 后台的会话列表有变化（刚取到、补上了新会话的资料） */
+  /** 之前发过的卡片状态变了，如「去发货」变成「已发货」 */
+  onCardUpdated: (accountId: string, cid: string, messageId: string, button: string) => void
+  /** 后台的会话列表有变化（刚取到、补上了新会话的资料、订单标签变了） */
   onConversationsChanged: (accountId: string) => void
   /** WebSocket 连接成功时的回调（包含首次建连和重连） */
   onConnected?: (accountId: string, isReconnect: boolean) => void
@@ -43,10 +45,11 @@ interface UseChatNewWsOptions {
  * 根据 accountIds 列表自动管理每个账号的 WebSocket 连接。
  * 新增账号自动建连，移除的账号自动断开，已有账号保持不变。
  */
-export function useChatNewWs({ accountIds, onNewMessage, onMessagesRead, onConversationsChanged, onConnected, onDisconnect }: UseChatNewWsOptions) {
+export function useChatNewWs({ accountIds, onNewMessage, onMessagesRead, onCardUpdated, onConversationsChanged, onConnected, onDisconnect }: UseChatNewWsOptions) {
   const connectionsRef = useRef<Map<string, WsConnection>>(new Map())
   const onNewMessageRef = useRef(onNewMessage)
   const onMessagesReadRef = useRef(onMessagesRead)
+  const onCardUpdatedRef = useRef(onCardUpdated)
   const onConversationsChangedRef = useRef(onConversationsChanged)
   const onConnectedRef = useRef(onConnected)
   const onDisconnectRef = useRef(onDisconnect)
@@ -54,6 +57,7 @@ export function useChatNewWs({ accountIds, onNewMessage, onMessagesRead, onConve
   // 保持回调引用最新
   useEffect(() => { onNewMessageRef.current = onNewMessage }, [onNewMessage])
   useEffect(() => { onMessagesReadRef.current = onMessagesRead }, [onMessagesRead])
+  useEffect(() => { onCardUpdatedRef.current = onCardUpdated }, [onCardUpdated])
   useEffect(() => { onConversationsChangedRef.current = onConversationsChanged }, [onConversationsChanged])
   useEffect(() => { onConnectedRef.current = onConnected }, [onConnected])
   useEffect(() => { onDisconnectRef.current = onDisconnect }, [onDisconnect])
@@ -98,6 +102,8 @@ export function useChatNewWs({ accountIds, onNewMessage, onMessagesRead, onConve
           onNewMessageRef.current(aid, data.cid, data.message, data)
         } else if (data.event === 'message_read' && data.cid && data.messageIds) {
           onMessagesReadRef.current(aid, data.cid, data.messageIds)
+        } else if (data.event === 'card_updated' && data.cid && data.messageId) {
+          onCardUpdatedRef.current(aid, data.cid, data.messageId, data.button || '')
         } else if (data.event === 'conversations_changed') {
           onConversationsChangedRef.current(aid)
         } else if (data.event === 'connected') {

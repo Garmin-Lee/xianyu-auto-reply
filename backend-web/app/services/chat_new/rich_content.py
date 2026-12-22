@@ -61,7 +61,7 @@ def _https(url: Any) -> str:
     return re.sub(r"^http://", "https://", str(url or ""))
 
 
-def _updated_button(extension: dict | None) -> str:
+def updated_button(extension: dict | None) -> str:
     raw = _dict(extension).get(_BUTTON_UPDATE_KEY)
     if isinstance(raw, str):
         try:
@@ -91,7 +91,7 @@ def parse_rich_content(decoded: Any, extension: dict | None = None) -> dict | No
         if not title:
             return None
         return _card("order", title, desc=_text(ex.get("desc")),
-                     button=_updated_button(extension) or _text(_dict(ex.get("button")).get("text")))
+                     button=updated_button(extension) or _text(_dict(ex.get("button")).get("text")))
 
     if content_type == TYPE_TEXT_CARD:
         card = _dict(content.get("textCard"))

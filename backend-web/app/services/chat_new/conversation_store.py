@@ -231,6 +231,11 @@ class ConversationStore:
         body = await client.get_conversations_by_ids([cid])
         self._merge(self._parse({"userConvs": body}, client.myid))
 
+    def apply_order_tag(self, event: dict) -> None:
+        cid = event["cid"]
+        if cid in self._items:
+            self._put({**self._items[cid], "orderTag": event["orderTag"], "orderTagStyle": event["orderTagStyle"]})
+
     def clear_unread(self, cid: str) -> None:
         if cid in self._items:
             self._put({**self._items[cid], "unreadCount": 0})

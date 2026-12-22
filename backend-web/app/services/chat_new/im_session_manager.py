@@ -327,6 +327,9 @@ class ImSessionManager:
             if parsed_msg.get("event") == "new_message" and parsed_msg.get("cid"):
                 if not self.store(account_id).apply_message(parsed_msg):
                     self._spawn(self._complete_conversation(account_id, client, parsed_msg["cid"]))
+            if parsed_msg.get("event") == "order_tag":
+                self.store(account_id).apply_order_tag(parsed_msg)
+                parsed_msg = {"event": "conversations_changed"}
             await self._broadcast(account_id, parsed_msg)
 
         client.add_push_callback(_on_push)
