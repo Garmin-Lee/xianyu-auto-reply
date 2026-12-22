@@ -4,7 +4,25 @@
 
 fork 自 [zhinianboke/xianyu-auto-reply](https://github.com/zhinianboke/xianyu-auto-reply)，保留了上游的核心功能，去掉了多用户、分销、充值和广告，重做了界面，补上了一些卖虚拟商品时常用的功能。
 
-![在线聊天（示例数据）](docs/screenshots/chat.jpg)
+## 界面
+
+截图里的账号、买家和订单都是测试数据。
+
+**在线聊天**：左边账号和会话，中间聊天，右边买家、宝贝和订单
+
+![在线聊天](docs/screenshots/chat.jpg)
+
+**仪表盘**
+
+![仪表盘](docs/screenshots/dashboard.jpg)
+
+**订单管理**
+
+![订单管理](docs/screenshots/orders.jpg)
+
+**手机版**
+
+<img src="docs/screenshots/mobile-chat.jpg" width="280" alt="手机版会话列表"> <img src="docs/screenshots/mobile-buyer.jpg" width="280" alt="手机版买家信息">
 
 ## 和上游的区别
 
@@ -26,6 +44,7 @@ fork 自 [zhinianboke/xianyu-auto-reply](https://github.com/zhinianboke/xianyu-a
 按闲鱼卖家工作台的样子重做：
 
 - **不用点连接**：服务启动后自动连上所有账号并一直保持在线，打开页面直接看，点一下就切换；掉线由服务器自动重连
+- **账号**：显示头像、闲鱼昵称、鱼小铺等级和账号 ID
 - **会话列表**：显示订单状态（等待买家付款、等待买家收货、交易成功……）和商品图，可以搜昵称、只看未读
 - **不自动已读**：看消息不会让买家看到「已读」，点了「已读」按钮才发
 - **买家信息**：信用、省份、来访时间、好评率、在本店的消费情况，可以加备注
