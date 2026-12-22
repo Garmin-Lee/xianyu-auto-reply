@@ -418,7 +418,6 @@ export function Tutorial() {
             <BookOpen className="w-5 h-5" />
             使用教程
           </h1>
-          <p className="page-description">详细了解系统各项功能的使用方法</p>
         </div>
       </div>
 

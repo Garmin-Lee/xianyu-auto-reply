@@ -90,24 +90,23 @@ export function Pager({
   const pageItems = buildPageItems(page, maxPage)
 
   const navButtonClass =
-    'px-2.5 py-1 text-sm rounded border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 ' +
-    'hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed'
+    'inline-flex h-8 min-w-[32px] items-center justify-center rounded-full px-2.5 text-sm text-slate-600 dark:text-slate-300 ' +
+    'hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-35 disabled:hover:bg-transparent disabled:cursor-not-allowed'
 
   const pageButtonClass = (active: boolean) =>
     active
-      ? 'min-w-[32px] px-2 py-1 text-sm rounded bg-blue-600 text-white border border-blue-600'
-      : 'min-w-[32px] px-2 py-1 text-sm rounded border border-slate-300 dark:border-slate-600 ' +
-        'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
+      ? 'h-8 min-w-[32px] px-2 text-sm rounded-full bg-slate-200 font-medium text-slate-900 dark:bg-slate-700 dark:text-slate-100'
+      : 'h-8 min-w-[32px] px-2 text-sm rounded-full text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
 
   return (
-    <div className="flex-shrink-0 vben-card-footer flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 border-t border-slate-200 dark:border-slate-700">
+    <div className="flex-shrink-0 vben-card-footer flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3">
       <div className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400 flex-wrap">
         <span>每页</span>
         <select
           value={pageSize}
           onChange={(event) => onPageSizeChange?.(Number(event.target.value))}
           disabled={loading}
-          className="px-2 py-1 border border-slate-300 dark:border-slate-600 rounded bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 disabled:opacity-50"
+          className="h-8 rounded-full border border-slate-200 bg-transparent px-2 text-slate-700 disabled:opacity-50 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300"
         >
           {pageSizeOptions.map((size) => (
             <option key={size} value={size}>
@@ -194,14 +193,14 @@ export function Pager({
                 handleJump()
               }
             }}
-            className="w-16 px-2 py-1 text-sm border border-slate-300 dark:border-slate-600 rounded bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 disabled:opacity-50"
+            className="h-8 w-14 rounded-full border border-slate-200 bg-transparent px-2 text-center text-sm text-slate-700 disabled:opacity-50 dark:border-slate-600 dark:text-slate-300"
           />
           页
           <button
             type="button"
             onClick={handleJump}
             disabled={loading}
-            className="btn-ios-secondary"
+            className="btn-ios-secondary btn-sm"
           >
             跳转
           </button>

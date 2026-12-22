@@ -161,7 +161,6 @@ export function GoofishCompass() {
       <div className="flex items-center justify-between gap-3">
         <div>
           <h1 className="page-title">数据罗盘</h1>
-          <p className="page-description">查看定时采集的 Goofish 商品数据，进行爆款/关键词分析</p>
         </div>
       </div>
 

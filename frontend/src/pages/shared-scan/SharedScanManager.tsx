@@ -225,7 +225,6 @@ export function SharedScanManager() {
           </button>
           <div>
             <h1 className="page-title">兼职登录</h1>
-          <p className="page-description">创建共享会话，将链接发给多个兼职人员，各自独立扫码登录闲鱼账号</p>
           </div>
         </div>
         <div className="flex gap-2">

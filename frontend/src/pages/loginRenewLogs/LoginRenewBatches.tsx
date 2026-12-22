@@ -44,7 +44,6 @@ export function LoginRenewBatches() {
   return (
     <BatchLogList
       title="登录续期日志"
-      description="查看登录状态续期定时任务执行记录"
       fetchBatches={getLoginRenewBatches}
       clearLogs={clearLoginRenewLogs}
       columns={columns}

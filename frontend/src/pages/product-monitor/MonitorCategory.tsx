@@ -127,9 +127,6 @@ export function MonitorCategory() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="page-title">监控分类</h1>
-          <p className="page-description">
-            管理商品监控分类（个人仅见自己的分类，名称全局唯一）。新建监控任务、配置下单/采集兜底账号时按分类归类。
-          </p>
         </div>
         <div className="flex gap-3 flex-wrap">
           <button className="btn-ios-primary" onClick={handleOpenCreate}>

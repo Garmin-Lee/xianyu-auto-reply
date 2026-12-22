@@ -43,7 +43,6 @@ export function TokenRenewalBatches() {
   return (
     <BatchLogList
       title="Token续期日志"
-      description="查看 Token 续期定时任务执行记录"
       fetchBatches={getTokenRenewalBatches}
       columns={columns}
       detailPath={(batchId) => `/admin/token-renewal-batches/${batchId}`}

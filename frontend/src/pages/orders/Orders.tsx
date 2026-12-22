@@ -366,7 +366,6 @@ export function Orders() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
         <div>
           <h1 className="page-title">订单管理</h1>
-          <p className="page-description">查看和管理所有订单信息</p>
         </div>
         <div className="flex flex-col sm:flex-row gap-3 w-full sm:w-auto">
           <button onClick={handleFetchXianyuOrders} disabled={fetchingXianyuOrders} className="btn-ios-primary w-full sm:w-auto" title="只能获取近3个月内的订单">

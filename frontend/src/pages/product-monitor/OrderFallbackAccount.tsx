@@ -17,7 +17,6 @@ export function OrderFallbackAccount() {
   return (
     <FallbackAccountManager
       title="下单账号"
-      description="按分类配置兜底下单账号。当监控任务自身的下单账号不可用（删除/禁用/未配置/失效）时，定时下单任务按「本分类→无分类→管理员」顺序回退使用兜底账号下单。"
       accountKind="下单"
       list={getOrderFallbackAccounts}
       save={saveOrderFallbackAccounts}

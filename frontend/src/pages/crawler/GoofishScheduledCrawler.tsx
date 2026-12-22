@@ -195,7 +195,6 @@ export function GoofishScheduledCrawler() {
       <div className="flex items-center justify-between gap-3">
         <div>
           <h1 className="page-title">Goofish 定时采集</h1>
-          <p className="page-description">选择账号 Cookie，定时通过浏览器采集 Goofish 商品数据。</p>
         </div>
         <div className="flex items-center gap-2">
           <button onClick={loadAccountsAndJobs} className="btn-ios-secondary" disabled={loadingAction}>

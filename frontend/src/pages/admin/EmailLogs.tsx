@@ -185,9 +185,6 @@ export function EmailLogs() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="page-title">邮件日志</h1>
-          <p className="page-description">
-            查看系统每一次触发邮件发送的结果（成功 / 失败 / 被限流或配置缺失，仅管理员可见）
-          </p>
         </div>
         <div className="flex gap-3 flex-wrap">
           <button onClick={() => loadLogs(currentPage, pageSize)} disabled={loading} className="btn-ios-secondary">

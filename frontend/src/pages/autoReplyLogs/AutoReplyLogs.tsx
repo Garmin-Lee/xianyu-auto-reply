@@ -264,7 +264,6 @@ export function AutoReplyLogs() {
       <div className="page-header flex-between">
         <div>
           <h1 className="page-title">消息日志</h1>
-          <p className="page-description">查看自动回复成功明细、自动发货和 AI 前置确认记录</p>
         </div>
         <button onClick={() => loadLogs()} className="btn-ios-secondary" disabled={loading}>
           <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />

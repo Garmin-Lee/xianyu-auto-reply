@@ -273,7 +273,6 @@ export function NotificationChannels() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="page-title">通知渠道</h1>
-          <p className="page-description">管理消息通知渠道，支持钉钉、飞书、邮件等多种方式</p>
         </div>
         <button onClick={() => void loadChannels()} className="btn-ios-secondary">
           <RefreshCw className="w-4 h-4" />

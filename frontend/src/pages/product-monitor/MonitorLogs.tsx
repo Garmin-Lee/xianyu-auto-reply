@@ -273,7 +273,6 @@ export function MonitorLogs() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="page-title">监控日志</h1>
-          <p className="page-description">查看每次商品监控任务执行的获取、新增、更新数量与使用的账号。</p>
         </div>
         <div className="flex gap-3 flex-wrap">
           {selectedIds.size > 0 && (

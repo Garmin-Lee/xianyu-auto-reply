@@ -17,7 +17,6 @@ export function CollectFallbackAccount() {
   return (
     <FallbackAccountManager
       title="采集账号"
-      description="按分类配置兜底采集账号。当监控任务自身的采集账号不可用（未配置/失效）时，采集与卖家补全任务按「本分类→无分类→管理员」顺序回退使用兜底账号采集。"
       accountKind="采集"
       list={getCollectFallbackAccounts}
       save={saveCollectFallbackAccounts}

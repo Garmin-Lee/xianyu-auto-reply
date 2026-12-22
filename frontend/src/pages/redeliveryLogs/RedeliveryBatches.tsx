@@ -39,7 +39,6 @@ export function RedeliveryBatches() {
   return (
     <BatchLogList
       title="定时补发货日志"
-      description="查看定时任务执行记录"
       fetchBatches={getRedeliveryBatches}
       clearLogs={clearRedeliveryLogs}
       columns={columns}

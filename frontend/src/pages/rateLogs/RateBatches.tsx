@@ -39,7 +39,6 @@ export function RateBatches() {
   return (
     <BatchLogList
       title="定时补评价日志"
-      description="查看定时任务执行记录"
       fetchBatches={getRateBatches}
       clearLogs={clearRateLogs}
       columns={columns}

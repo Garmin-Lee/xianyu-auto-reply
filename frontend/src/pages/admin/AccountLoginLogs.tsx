@@ -253,7 +253,6 @@ export function AccountLoginLogs() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="page-title">账号登录日志</h1>
-          <p className="page-description">查看账号密码登录每一次尝试的结果与失败原因</p>
         </div>
         <div className="flex gap-3 flex-wrap">
           {user?.is_admin ? (

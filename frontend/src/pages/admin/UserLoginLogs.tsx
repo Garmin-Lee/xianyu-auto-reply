@@ -144,9 +144,6 @@ export function UserLoginLogs() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="page-title">用户登录日志</h1>
-          <p className="page-description">
-            查看系统用户登录本系统的每一次尝试结果（仅管理员可见）
-          </p>
         </div>
         <div className="flex gap-3 flex-wrap">
           <button onClick={() => loadLogs()} disabled={loading} className="btn-ios-secondary">

@@ -156,7 +156,6 @@ export function ScheduledPublishRules() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="page-title">定时发布</h1>
-          <p className="page-description">{isAdmin ? '查看和管理所有用户的定时发布规则' : '配置多账号、多素材的定时发布规则，系统将按规则自动执行商品发布'}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button

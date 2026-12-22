@@ -40,7 +40,6 @@ export function CloseNoticeBatches() {
   return (
     <BatchLogList
       title="消息通知关闭日志"
-      description="查看关闭账号消息通知定时任务执行记录"
       fetchBatches={getCloseNoticeBatches}
       clearLogs={clearCloseNoticeLogs}
       columns={columns}

@@ -195,7 +195,6 @@ export function MonitorItems() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="page-title">采集商品</h1>
-          <p className="page-description">查看各监控任务采集到的闲鱼商品信息（同一任务下按商品ID去重，重复出现则更新）。</p>
         </div>
         <div className="flex gap-3 flex-wrap">
           {selectedIds.size > 0 && (

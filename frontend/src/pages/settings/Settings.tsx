@@ -104,7 +104,7 @@ export function Settings() {
   return (
     <div className="space-y-4">
       <div className="page-header flex-between flex-wrap gap-4">
-        <div><h1 className="page-title">系统设置</h1><p className="page-description">配置系统全局设置</p></div>
+        <div><h1 className="page-title">系统设置</h1></div>
         <button type="button" onClick={() => void loadSettings()} className="btn-ios-secondary"><RefreshCw className="h-4 w-4" />刷新</button>
       </div>
 

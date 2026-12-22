@@ -206,7 +206,6 @@ export function Cards() {
       <div className="page-header flex-between flex-wrap gap-4">
         <div>
           <h1 className="page-title">卡券管理</h1>
-          <p className="page-description">管理所有卡券信息</p>
         </div>
         <div className="flex flex-wrap gap-2">
           {selectedIds.size > 0 && (

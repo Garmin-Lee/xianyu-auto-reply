@@ -121,7 +121,6 @@ export function PublishLogs() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="page-title">发布日志</h1>
-          <p className="page-description">查看所有商品发布记录及结果</p>
         </div>
         <div className="flex gap-2">
           <button

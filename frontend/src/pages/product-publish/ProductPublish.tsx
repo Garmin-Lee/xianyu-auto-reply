@@ -249,7 +249,7 @@ export function ProductPublish() {
   if (loadingAccounts) return <PageLoading />
   return (
     <div className="space-y-3 sm:space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"><div><h1 className="page-title">单品发布</h1><p className="page-description">填写商品信息，通过闲鱼接口发布</p></div><button className="btn-ios-secondary" onClick={() => setShowPicker(true)}><FolderOpen className="w-4 h-4" />从素材库导入</button></div>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"><div><h1 className="page-title">单品发布</h1></div><button className="btn-ios-secondary" onClick={() => setShowPicker(true)}><FolderOpen className="w-4 h-4" />从素材库导入</button></div>
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="xl:col-span-2"><ProductPublishForm form={form} setForm={setForm} accounts={accounts} onUploadSpecImage={handleSpecUpload} categoryLocked={categoryLocked} onCategoryEdit={() => setCategoryLocked(false)} accountCapability={accountCapability} capabilityLoading={capabilityLoading} /></motion.div>
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }} className="space-y-4">

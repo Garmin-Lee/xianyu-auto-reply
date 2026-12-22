@@ -42,7 +42,6 @@ export function ScheduledTasks() {
       <div className="max-h-[35%] shrink-0 overflow-y-auto flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="page-title">定时任务管理</h1>
-          <p className="page-description">管理系统定时任务的执行间隔和启用状态</p>
         </div>
         <div className="flex gap-3">
           <button onClick={state.refresh} disabled={busy} className="btn-ios-secondary">

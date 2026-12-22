@@ -277,7 +277,6 @@ export function ListingMonitor() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="page-title">商品监控</h1>
-          <p className="page-description">按关键字与价格区间监控闲鱼商品上新或降价，可设置任务间隔并关联指定账号。</p>
         </div>
         <div className="flex gap-3 flex-wrap">
           {selectedIds.size > 0 && (

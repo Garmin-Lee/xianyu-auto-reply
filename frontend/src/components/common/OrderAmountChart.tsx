@@ -30,9 +30,9 @@ function ChartTooltip({ active, payload, label }: {
   const amount = payload.find(p => p.dataKey === 'amount')?.value ?? 0
   const count = payload[0]?.payload?.count ?? 0
   return (
-    <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded-lg shadow-lg px-3 py-2 text-sm">
+    <div className="bg-white dark:bg-slate-800 rounded-xl shadow-lg px-3 py-2 text-sm">
       <p className="text-slate-500 dark:text-slate-400 mb-1">{label}</p>
-      <p className="font-semibold text-blue-600 dark:text-blue-400">
+      <p className="font-semibold text-slate-900 dark:text-slate-100">
         ¥{amount.toFixed(2)}
       </p>
       <p className="text-slate-500 dark:text-slate-400 text-xs">
@@ -53,30 +53,30 @@ export function OrderAmountChart({ data, loading, onRefresh }: {
   const maxAmount = data ? `¥${Math.max(...data.map(day => day.amount), 0).toFixed(2)}` : '-'
 
   return (
-    <div className="vben-card" aria-busy={loading}>
+    <div className="vben-card is-soft" aria-busy={loading}>
       <div className="vben-card-header flex-wrap gap-2">
         <h2 className="vben-card-title flex items-center gap-2">
           <TrendingUp className="w-4 h-4 shrink-0" />
-          近30天订单金额趋势
+          近 30 天成交额
         </h2>
         <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2 sm:gap-3">
           {/* 汇总指标 */}
           <div className="hidden sm:flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
             <div className="text-slate-500 dark:text-slate-400">
               累计金额
-              <span className="ml-1 font-semibold text-blue-600 dark:text-blue-400">
+              <span className="ml-1 font-semibold text-slate-900 dark:text-slate-100">
                 {totalAmount}
               </span>
             </div>
             <div className="text-slate-500 dark:text-slate-400">
               累计订单
-              <span className="ml-1 font-semibold text-emerald-600 dark:text-emerald-400">
+              <span className="ml-1 font-semibold text-slate-900 dark:text-slate-100">
                 {totalCount}
               </span>
             </div>
             <div className="text-slate-500 dark:text-slate-400">
               峰值金额
-              <span className="ml-1 font-semibold text-rose-600 dark:text-rose-400">
+              <span className="ml-1 font-semibold text-slate-900 dark:text-slate-100">
                 {maxAmount}
               </span>
             </div>
@@ -87,9 +87,9 @@ export function OrderAmountChart({ data, loading, onRefresh }: {
       <div className="vben-card-body">
         {/* 手机端汇总指标 */}
         <div className="sm:hidden flex items-center justify-between mb-3 text-xs text-slate-500 dark:text-slate-400">
-          <span>累计 <b className="text-blue-600 dark:text-blue-400">{totalAmount}</b></span>
-          <span>订单 <b className="text-emerald-600 dark:text-emerald-400">{totalCount}</b></span>
-          <span>峰值 <b className="text-rose-600 dark:text-rose-400">{maxAmount}</b></span>
+          <span>累计 <b className="font-semibold text-slate-900 dark:text-slate-100">{totalAmount}</b></span>
+          <span>订单 <b className="font-semibold text-slate-900 dark:text-slate-100">{totalCount}</b></span>
+          <span>峰值 <b className="font-semibold text-slate-900 dark:text-slate-100">{maxAmount}</b></span>
         </div>
 
         <div className="relative h-56 sm:h-64">
@@ -98,12 +98,12 @@ export function OrderAmountChart({ data, loading, onRefresh }: {
               <AreaChart data={data} margin={{ top: 8, right: 8, left: -10, bottom: 0 }}>
                 <defs>
                   <linearGradient id="amountGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#3b82f6" stopOpacity={0.3} />
-                    <stop offset="100%" stopColor="#3b82f6" stopOpacity={0.02} />
+                    <stop offset="0%" stopColor="rgb(var(--ui-ink))" stopOpacity={0.1} />
+                    <stop offset="100%" stopColor="rgb(var(--ui-ink))" stopOpacity={0} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid
-                  strokeDasharray="3 3"
+                  strokeDasharray="0"
                   stroke="currentColor"
                   className="text-slate-200 dark:text-slate-700"
                   vertical={false}
@@ -129,11 +129,11 @@ export function OrderAmountChart({ data, loading, onRefresh }: {
                 <Area
                   type="monotone"
                   dataKey="amount"
-                  stroke="#3b82f6"
-                  strokeWidth={2.5}
+                  stroke="rgb(var(--ui-ink))"
+                  strokeWidth={2}
                   fill="url(#amountGradient)"
                   dot={false}
-                  activeDot={{ r: 5, fill: '#3b82f6', stroke: '#fff', strokeWidth: 2 }}
+                  activeDot={{ r: 5, fill: 'rgb(var(--theme-primary-500))', stroke: 'rgb(var(--ui-ink))', strokeWidth: 2 }}
                 />
               </AreaChart>
             </ResponsiveContainer>

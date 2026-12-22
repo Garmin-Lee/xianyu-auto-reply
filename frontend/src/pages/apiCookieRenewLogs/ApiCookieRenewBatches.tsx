@@ -45,7 +45,6 @@ export function ApiCookieRenewBatches() {
   return (
     <BatchLogList
       title="接口续期Cookies日志"
-      description="查看通过  接口定时续期 Cookies 的执行记录"
       fetchBatches={getApiCookieRenewBatches}
       columns={columns}
       detailPath={(batchId) => `/admin/api-cookie-renew-batches/${batchId}`}

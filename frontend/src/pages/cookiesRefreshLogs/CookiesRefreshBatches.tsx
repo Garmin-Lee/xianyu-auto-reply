@@ -39,7 +39,6 @@ export function CookiesRefreshBatches() {
   return (
     <BatchLogList
       title="COOKIES刷新日志"
-      description="查看独立 COOKIES 续期任务的执行记录"
       fetchBatches={getCookiesRefreshBatches}
       columns={columns}
       detailPath={(batchId) => `/admin/cookies-refresh-batches/${batchId}`}

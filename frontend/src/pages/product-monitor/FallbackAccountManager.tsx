@@ -40,7 +40,6 @@ export interface FallbackConfig {
 
 interface FallbackAccountManagerProps {
   title: string
-  description: string
   /** 账号类别中文，如"采集""下单" */
   accountKind: string
   list: () => Promise<ApiResponse<FallbackConfig[]>>
@@ -60,7 +59,6 @@ const NONE_VALUE = '__none__'
 
 export function FallbackAccountManager({
   title,
-  description,
   accountKind,
   list,
   save,
@@ -232,7 +230,6 @@ export function FallbackAccountManager({
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="page-title">{title}</h1>
-          <p className="page-description">{description}</p>
         </div>
         <div className="flex gap-3 flex-wrap">
           <button className="btn-ios-primary" onClick={handleOpenCreate}>

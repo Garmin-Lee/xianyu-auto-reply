@@ -286,7 +286,6 @@ export function MessageFilters() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="page-title">消息过滤</h1>
-          <p className="page-description">管理消息过滤规则，支持跳过自动回复和消息通知</p>
         </div>
         <div className="flex flex-wrap gap-3">
           <button type="button" onClick={openAddModal} className="btn-ios-primary">

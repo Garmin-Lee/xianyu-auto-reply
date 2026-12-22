@@ -2003,18 +2003,10 @@ export function Accounts() {
 
   return (
     <div className="space-y-4">
-      {/* 顶部红字提示：滑块验证无法通过或账号持续离线时，引导用户填写个人 Token 远程配置 */}
-      <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 dark:border-red-500/30 dark:bg-red-500/10">
-        <p className="text-sm font-medium text-red-600 dark:text-red-400">
-          如遇滑块验证无法通过或者账号管理在线状态一直离线的场景，可到「个人设置 → 远程URL配置 → Token获取方式」填写远程URL和秘钥，测试通过后保存。
-        </p>
-      </div>
-
       {/* Header */}
       <div className="page-header flex-between">
         <div>
           <h1 className="page-title">账号管理</h1>
-          <p className="page-description">管理闲鱼账号Cookie信息</p>
         </div>
         <button onClick={() => loadAccounts()} className="btn-ios-secondary">
           <RefreshCw className="w-4 h-4" />
@@ -2028,17 +2020,6 @@ export function Accounts() {
           <h2 className="vben-card-title ">
             <Plus className="w-4 h-4" />
             添加新账号
-            <span className="ml-2 text-xs font-normal text-slate-500 dark:text-slate-400">
-              获取Cookie工具地址：
-              <a
-                href="https://github.com/zhinianboke/packet-capture-tool"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-blue-600 dark:text-blue-400 hover:underline break-all"
-              >
-                https://github.com/zhinianboke/packet-capture-tool
-              </a>
-            </span>
           </h2>
         </div>
         <div className="vben-card-body">
@@ -2046,10 +2027,9 @@ export function Accounts() {
             {/* 扫码登录 */}
             <button
               onClick={startQRCodeLogin}
-              className="flex items-center gap-3 p-4 rounded-md border border-blue-200 dark:border-blue-800 
-                         bg-blue-50 dark:bg-blue-900/30 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors text-left"
+              className="flex items-center gap-3 rounded-[20px] bg-slate-100/70 p-4 text-left transition-colors hover:bg-slate-200/70 dark:bg-slate-800 dark:hover:bg-slate-700"
             >
-              <div className="w-10 h-10 rounded-lg bg-blue-600 flex items-center justify-center flex-shrink-0">
+              <div className="w-10 h-10 rounded-full bg-blue-500 flex items-center justify-center flex-shrink-0">
                 <QrCode className="w-4 h-4 text-white" />
               </div>
               <div>
@@ -2065,11 +2045,10 @@ export function Accounts() {
                   if (!passed) return
                   navigate('/accounts/shared-scan')
                 }}
-                className="flex items-center gap-3 p-4 rounded-md border border-emerald-200 dark:border-emerald-800 
-                           bg-emerald-50 dark:bg-emerald-900/30 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition-colors text-left"
+                className="flex items-center gap-3 rounded-[20px] bg-slate-100/70 p-4 text-left transition-colors hover:bg-slate-200/70 dark:bg-slate-800 dark:hover:bg-slate-700"
               >
-                <div className="w-10 h-10 rounded-lg bg-emerald-600 flex items-center justify-center flex-shrink-0">
-                  <Globe className="w-4 h-4 text-white" />
+                <div className="w-10 h-10 rounded-full bg-white dark:bg-slate-700 flex items-center justify-center flex-shrink-0">
+                  <Globe className="w-4 h-4 text-slate-600 dark:text-slate-300" />
                 </div>
                 <div>
                   <p className="font-medium text-slate-900 dark:text-slate-100 text-sm">兼职登录</p>
@@ -2085,10 +2064,9 @@ export function Accounts() {
                 if (!passed) return
                 setActiveModal('password')
               }}
-              className="flex items-center gap-3 p-4 rounded-md border border-slate-200 dark:border-slate-700 
-                         hover:border-blue-300 dark:hover:border-blue-700 hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-colors text-left"
+              className="flex items-center gap-3 rounded-[20px] bg-slate-100/70 p-4 text-left transition-colors hover:bg-slate-200/70 dark:bg-slate-800 dark:hover:bg-slate-700"
             >
-              <div className="w-10 h-10 rounded-lg bg-slate-100 dark:bg-slate-700 flex items-center justify-center flex-shrink-0">
+              <div className="w-10 h-10 rounded-full bg-white dark:bg-slate-700 flex items-center justify-center flex-shrink-0">
                 <Key className="w-4 h-4 text-slate-600 dark:text-slate-300" />
               </div>
               <div>
@@ -2104,10 +2082,9 @@ export function Accounts() {
                 if (!passed) return
                 setActiveModal('manual')
               }}
-              className="flex items-center gap-3 p-4 rounded-md border border-slate-200 dark:border-slate-700 
-                         hover:border-blue-300 dark:hover:border-blue-700 hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-colors text-left"
+              className="flex items-center gap-3 rounded-[20px] bg-slate-100/70 p-4 text-left transition-colors hover:bg-slate-200/70 dark:bg-slate-800 dark:hover:bg-slate-700"
             >
-              <div className="w-10 h-10 rounded-lg bg-slate-100 dark:bg-slate-700 flex items-center justify-center flex-shrink-0">
+              <div className="w-10 h-10 rounded-full bg-white dark:bg-slate-700 flex items-center justify-center flex-shrink-0">
                 <Edit2 className="w-4 h-4 text-slate-600 dark:text-slate-300" />
               </div>
               <div>
@@ -2141,7 +2118,7 @@ export function Accounts() {
             <button
               onClick={() => handleBatchToggleEnabled(false)}
               disabled={selectedCount === 0 || batchOperating}
-              className="btn-ios-secondary btn-sm text-amber-600 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="btn-ios-secondary btn-sm disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {batchAction === 'disable' ? <Loader2 className="w-4 h-4 animate-spin" /> : <PowerOff className="w-4 h-4" />}
               批量禁用
@@ -2149,7 +2126,7 @@ export function Accounts() {
             <button
               onClick={handleBatchCloseNotice}
               disabled={selectedCount === 0 || batchOperating}
-              className="btn-ios-secondary btn-sm text-sky-600 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="btn-ios-secondary btn-sm disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {batchAction === 'close-notice' ? <Loader2 className="w-4 h-4 animate-spin" /> : <MessageSquare className="w-4 h-4" />}
               关闭通知
@@ -2157,7 +2134,7 @@ export function Accounts() {
             <button
               onClick={handleBatchClearTokenCache}
               disabled={selectedCount === 0 || batchOperating}
-              className="btn-ios-secondary btn-sm text-orange-600 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="btn-ios-secondary btn-sm disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {batchAction === 'clear-token' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Key className="w-4 h-4" />}
               清除Token缓存
@@ -2165,7 +2142,7 @@ export function Accounts() {
             <button
               onClick={handleBatchRenewLogin}
               disabled={selectedCount === 0 || batchOperating}
-              className="btn-ios-secondary btn-sm text-green-600 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="btn-ios-secondary btn-sm disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {batchAction === 'renew-login' ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
               账号续期
@@ -2173,7 +2150,7 @@ export function Accounts() {
             <button
               onClick={handleBatchRate}
               disabled={selectedCount === 0 || batchOperating}
-              className="btn-ios-secondary btn-sm text-rose-600 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="btn-ios-secondary btn-sm disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {batchAction === 'batch-rate' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Star className="w-4 h-4" />}
               订单补评价
@@ -2181,14 +2158,14 @@ export function Accounts() {
             <button
               onClick={handleExport}
               disabled={exporting}
-              className="btn-ios-secondary btn-sm text-purple-600 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="btn-ios-secondary btn-sm disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
               导出
             </button>
             <button
               onClick={() => setShowImportModal(true)}
-              className="btn-ios-secondary btn-sm text-teal-600"
+              className="btn-ios-secondary btn-sm"
             >
               <Upload className="w-4 h-4" />
               导入

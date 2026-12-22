@@ -211,7 +211,6 @@ export function BatchPublish() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="page-title">批量发布</h1>
-          <p className="page-description">多账号  多素材并发发布，提升发布效率</p>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
             批量发布时会忽略素材库中填写的宝贝所在地，统一从随机地址库自动分配地址。
           </p>

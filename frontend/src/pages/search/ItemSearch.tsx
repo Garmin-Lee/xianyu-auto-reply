@@ -53,7 +53,6 @@ export function ItemSearch() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="page-title">商品搜索</h1>
-          <p className="page-description">在闲鱼平台搜索商品</p>
         </div>
         {total > 0 && (
           <span className="badge-primary">共 {total} 件商品</span>

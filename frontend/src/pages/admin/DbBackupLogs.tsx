@@ -301,7 +301,6 @@ export function DbBackupLogs() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="page-title">数据库备份日志</h1>
-          <p className="page-description">查看数据库自动备份的执行结果，支持下载备份文件</p>
         </div>
         <div className="flex gap-3 flex-wrap">
           {selectedIds.size > 0 && (

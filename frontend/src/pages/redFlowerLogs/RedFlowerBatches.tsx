@@ -39,7 +39,6 @@ export function RedFlowerBatches() {
   return (
     <BatchLogList
       title="求小红花日志"
-      description="查看求小红花定时任务执行记录"
       fetchBatches={getRedFlowerBatches}
       clearLogs={clearRedFlowerLogs}
       columns={columns}

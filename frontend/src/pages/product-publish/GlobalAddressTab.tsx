@@ -173,11 +173,6 @@ export function GlobalAddressTab() {
   return (
     <div className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <p className="page-description">
-          {canEdit
-            ? '管理员维护全局通用的发布地址，发布时若用户没有个人地址，则自动随机使用这里的地址。'
-            : '查看全局通用的发布地址，发布时若你没有个人地址，系统会自动从这里随机分配地址。'}
-        </p>
         <div className="flex gap-3">
           {canEdit && selectedIds.size > 0 && (
             <button className="btn-ios-danger" onClick={() => setBatchDeleteConfirmOpen(true)} disabled={tableLoading || deleting}>

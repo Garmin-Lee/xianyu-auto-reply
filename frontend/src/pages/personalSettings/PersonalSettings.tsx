@@ -26,7 +26,6 @@ export function PersonalSettings() {
       <div className="page-header flex-between flex-wrap gap-4">
         <div>
           <h1 className="page-title">个人设置</h1>
-          <p className="page-description">管理员账户与秘钥设置</p>
         </div>
         <button onClick={loadSettings} className="btn-ios-secondary">
           <RefreshCw className="w-4 h-4" />

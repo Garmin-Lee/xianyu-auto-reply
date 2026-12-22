@@ -141,7 +141,6 @@ export function MonitorOverview() {
       <div className="page-header flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="page-title">监控总览</h1>
-          <p className="page-description">商品监控任务与今日采集、私信、下单概览（按商品ID去重）</p>
         </div>
         <button onClick={() => loadOverview(true)} className="btn-ios-secondary" disabled={refreshing}>
           <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />

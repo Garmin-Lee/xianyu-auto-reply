@@ -49,7 +49,6 @@ interface PaginationState {
 
 export interface BatchLogListProps<T extends BatchLogBase> {
   title: string
-  description: string
   fetchBatches: (params: BatchListQuery) => Promise<BatchListResponse<T>>
   columns: BatchLogColumn<T>[]
   detailPath: (batchId: string) => string
@@ -103,7 +102,6 @@ export function renderRateCell(successCount: number, failedCount: number, totalC
 
 export function BatchLogList<T extends BatchLogBase>({
   title,
-  description,
   fetchBatches,
   columns,
   detailPath,
@@ -189,7 +187,6 @@ export function BatchLogList<T extends BatchLogBase>({
       <div className="page-header flex-between">
         <div>
           <h1 className="page-title">{title}</h1>
-          <p className="page-description">{description}</p>
         </div>
         <div className="flex gap-2">
           {clearLogs && (

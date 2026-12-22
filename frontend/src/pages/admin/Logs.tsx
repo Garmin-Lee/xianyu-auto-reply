@@ -99,7 +99,6 @@ export function Logs() {
       <div className="page-header flex-between flex-wrap gap-4">
         <div>
           <h1 className="page-title">系统日志</h1>
-          <p className="page-description">查看系统运行日志</p>
         </div>
         <div className="flex gap-2">
           <button onClick={() => setClearConfirm(true)} className="btn-ios-danger">

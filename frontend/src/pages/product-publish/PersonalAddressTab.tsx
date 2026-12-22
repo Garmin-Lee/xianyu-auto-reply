@@ -218,9 +218,6 @@ export function PersonalAddressTab() {
   return (
     <div className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <p className="page-description">
-          维护你自己的发布地址，发布你名下账号的商品时会优先随机使用这里的地址；个人地址库为空时自动回退到全局随机地址库。
-        </p>
         <div className="flex gap-3 flex-wrap">
           {selectedIds.size > 0 && (
             <button className="btn-ios-danger" onClick={() => setBatchDeleteConfirmOpen(true)} disabled={tableLoading || deleting}>

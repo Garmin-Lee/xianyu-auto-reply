@@ -217,7 +217,6 @@ export function ProductMaterials() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="page-title">商品素材库</h1>
-          <p className="page-description">管理商品素材，用于单品发布和批量发布</p>
         </div>
         <div className="flex gap-2">
           {selectedIds.length > 0 && (

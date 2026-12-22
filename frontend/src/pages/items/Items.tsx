@@ -1316,7 +1316,6 @@ export function Items() {
       <div className="page-header flex-between flex-wrap gap-4">
         <div>
           <h1 className="page-title">商品管理</h1>
-          <p className="page-description">管理各账号的商品信息</p>
         </div>
         <div className="flex flex-wrap gap-1.5">
           {selectedIds.size > 0 && (
