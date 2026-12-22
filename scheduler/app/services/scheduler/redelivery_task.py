@@ -37,6 +37,9 @@ from common.db.query_conditions import not_deleted
 # 全局冷却缓存：订单号 -> 冷却过期时间
 _order_cooldown_cache: Dict[str, datetime] = {}
 
+# 因未付款而冷却的订单：买家付款后（本地状态变为 pending_ship）立即结束冷却
+_unpaid_cooldown_orders: set[str] = set()
+
 # 冷却时间（秒）
 ORDER_COOLDOWN_SECONDS = 600  # 10分钟
 
@@ -90,6 +93,7 @@ def cleanup_expired_cooldowns() -> None:
     ]
     for order_no in expired_orders:
         del _order_cooldown_cache[order_no]
+        _unpaid_cooldown_orders.discard(order_no)
     
     if expired_orders:
         logger.debug(f"[定时补发货] 清理了 {len(expired_orders)} 个过期冷却记录")
@@ -296,6 +300,11 @@ class RedeliveryTask:
         
         # 处理每个订单
         for order in orders:
+            # 冷却期间买家付了款，马上发货，不等冷却结束
+            if order.order_no in _unpaid_cooldown_orders and order.status == "pending_ship":
+                _unpaid_cooldown_orders.discard(order.order_no)
+                _order_cooldown_cache.pop(order.order_no, None)
+
             # 检查订单是否在冷却期内
             if is_order_in_cooldown(order.order_no):
                 logger.debug(f"[定时补发货] 订单 {order.order_no} 在冷却期内，跳过")
@@ -475,6 +484,8 @@ class RedeliveryTask:
 
                 # 不满足发货条件的订单加入冷却2分钟，避免频繁检查
                 add_order_to_cooldown(order_no, cooldown_seconds=120)
+                if order.status == "pending_payment" and "未付款" in reason:
+                    _unpaid_cooldown_orders.add(order_no)
                 return False, reason, cookie_string
             
             logger.info(f"[定时补发货] 订单 {order_no} 可以发货: {check_result.get('reason')}")
