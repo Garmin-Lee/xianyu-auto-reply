@@ -26,7 +26,7 @@ interface UseChatNewWsOptions {
   /** 所有已连接的账号ID列表，每个都会建立独立的 WebSocket 连接 */
   accountIds: string[]
   /** 收到新消息时的回调（包含来源账号ID） */
-  onNewMessage: (accountId: string, cid: string, msg: ChatMessage) => void
+  onNewMessage: (accountId: string, cid: string, msg: ChatMessage, push: WsPushMessage) => void
   /** WebSocket 连接成功时的回调（包含首次建连和重连） */
   onConnected?: (accountId: string, isReconnect: boolean) => void
   /** WebSocket 断连时的回调 */
@@ -87,7 +87,7 @@ export function useChatNewWs({ accountIds, onNewMessage, onConnected, onDisconne
       try {
         const data: WsPushMessage = JSON.parse(event.data)
         if (data.event === 'new_message' && data.cid && data.message) {
-          onNewMessageRef.current(aid, data.cid, data.message)
+          onNewMessageRef.current(aid, data.cid, data.message, data)
         } else if (data.event === 'connected') {
           // 只有 IM 订阅确认成功才重置退避；握手成功后仍可能收到 4404。
           retryAttempt = 0

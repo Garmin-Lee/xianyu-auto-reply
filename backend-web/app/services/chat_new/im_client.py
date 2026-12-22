@@ -10,6 +10,7 @@ import asyncio
 import base64
 import json
 from typing import Any, Dict, List, Optional
+from urllib.parse import urlencode
 
 import aiohttp
 from loguru import logger
@@ -29,8 +30,11 @@ from .im_transport import (
     ImRequestRejected as ImRequestRejected,
     ImTransportMixin,
 )
+from .rich_content import parse_rich_content
 
 WS_URL = "wss://wss-goofish.dingtalk.com/"
+# 位置消息的地图图标，与闲鱼网页版一致
+_LOCATION_ICON = "https://img.alicdn.com/imgextra/i4/O1CN01t5Yxwi1vA3LNVBAWU_!!6000000006131-2-tps-300-300.png"
 
 
 class GoofishImClient(ImTokenMixin, ImTransportMixin):
@@ -306,50 +310,7 @@ class GoofishImClient(ImTokenMixin, ImTransportMixin):
         Raises:
             ValueError: 接收方是禁止发送消息的官方机器人。
         """
-        ensure_xianyu_message_recipient(to_user_id)
-        full_cid = cid if "@goofish" in cid else f"{cid}@goofish"
-        full_to = to_user_id if "@goofish" in to_user_id else f"{to_user_id}@goofish"
-        full_self = f"{self.myid}@goofish"
-
-        # 构造文本消息 payload
-        payload = {"contentType": 1, "text": {"text": text}}
-        data_b64 = base64.b64encode(
-            json.dumps(payload).encode("utf-8")
-        ).decode("utf-8")
-
-        mid = generate_mid()
-        message_uuid = generate_uuid()
-        msg = {
-            "lwp": "/r/MessageSend/sendByReceiverScope",
-            "headers": {"mid": mid},
-            "body": [
-                {
-                    "uuid": message_uuid,
-                    "cid": full_cid,
-                    "conversationType": 1,
-                    "content": {
-                        "contentType": 101,
-                        "custom": {"type": 1, "data": data_b64},
-                    },
-                    "redPointPolicy": 0,
-                    "extension": {"extJson": "{}"},
-                    "ctx": {"appVersion": "1.0", "platform": "web"},
-                    "mtags": {},
-                    "msgReadStatusSetting": 1,
-                },
-                {"actualReceivers": [full_to, full_self]},
-            ],
-        }
-        # 发送非幂等：code=400 时只刷新 Token 重连、不自动重发，避免重复发送同一条消息
-        response = await self._send_and_wait_with_retry(
-            lambda: (mid, msg), retry_after_reconnect=False
-        )
-        # IM 服务端对违规内容会返回带 reason 的 body（如 CSI_FORBID 安全拦截），
-        # 此时虽然响应携带 body 不会在 _send_and_wait 抛错，但消息实际未送达，
-        # 需在此识别为发送失败并抛出明文原因，供上层反馈给前端。
-        self._raise_if_send_rejected(response)
-        # 解析服务端返回的 messageId，供消息撤回功能使用
-        return {"response": response, "messageId": extract_sent_message_id(response), "uuid": message_uuid}
+        return await self._send_content(cid, to_user_id, {"contentType": 1, "text": {"text": text}})
 
     async def send_image_message(
         self,
@@ -377,28 +338,74 @@ class GoofishImClient(ImTokenMixin, ImTransportMixin):
         Raises:
             ValueError: 接收方是禁止发送消息的官方机器人。
         """
+        # pics 数组格式，与官方协议一致
+        return await self._send_content(cid, to_user_id, {
+            "contentType": 2,
+            "image": {"pics": [{"height": int(height), "type": 0, "url": image_url, "width": int(width)}]},
+        })
+
+    async def send_item_card(self, cid: str, to_user_id: str, item: Dict[str, Any]) -> Dict[str, Any]:
+        """发送宝贝卡片，item 含 itemId、title、pic、price"""
+        return await self._send_card(cid, to_user_id, {
+            "contentType": 7,
+            "itemCard": {
+                "itemTip": "我想要",
+                "item": {
+                    "itemId": item["itemId"],
+                    "mainPic": item["pic"],
+                    "price": f"¥{item['price']}",
+                    "title": item["title"],
+                },
+            },
+        })
+
+    async def send_location(self, cid: str, to_user_id: str, place: Dict[str, Any]) -> Dict[str, Any]:
+        """发送位置，place 含 name、address、latitude、longitude"""
+        url = "https://market.m.taobao.com/app/idleFish-F2e/fish-base/pages/map-for-im/index.html?" + urlencode({
+            "role": "consumer",
+            "latitude": place["latitude"],
+            "longitude": place["longitude"],
+            "mainTitle": place["name"],
+            "subTitle": place["address"],
+        })
+        return await self._send_card(cid, to_user_id, {
+            "contentType": 30,
+            "locationCard": {
+                "action": {"actionType": 4, "page": {"url": url}},
+                "height": 0,
+                "width": 0,
+                "title": place["name"],
+                "content": place["address"],
+                "jumpUrl": url,
+                "latitude": str(place["latitude"]),
+                "longitude": str(place["longitude"]),
+                "showSender": False,
+                "url": _LOCATION_ICON,
+            },
+        })
+
+    async def send_file(self, cid: str, to_user_id: str, file: Dict[str, Any]) -> Dict[str, Any]:
+        """发送已上传的文件，file 含 fileKey、displayName、fileSize、fileType"""
+        return await self._send_card(cid, to_user_id, {"contentType": 33, "file": file})
+
+    async def _send_card(self, cid: str, to_user_id: str, content: Dict[str, Any]) -> Dict[str, Any]:
+        """发送卡片类消息，结果里带上前端展示用的卡片字段"""
+        result = await self._send_content(cid, to_user_id, content, custom_type=content["contentType"])
+        return {**result, "card": (parse_rich_content(content) or {}).get("card")}
+
+    async def _send_content(
+        self, cid: str, to_user_id: str, content: Dict[str, Any], custom_type: int = 1
+    ) -> Dict[str, Any]:
+        """发送一条消息，各类消息只有内容不同
+
+        Raises:
+            ValueError: 接收方是禁止发送消息的官方机器人。
+        """
         ensure_xianyu_message_recipient(to_user_id)
         full_cid = cid if "@goofish" in cid else f"{cid}@goofish"
         full_to = to_user_id if "@goofish" in to_user_id else f"{to_user_id}@goofish"
         full_self = f"{self.myid}@goofish"
-
-        # 构造图片消息 payload（pics 数组格式，与官方协议一致）
-        payload = {
-            "contentType": 2,
-            "image": {
-                "pics": [
-                    {
-                        "height": int(height),
-                        "type": 0,
-                        "url": image_url,
-                        "width": int(width),
-                    }
-                ]
-            },
-        }
-        data_b64 = base64.b64encode(
-            json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        ).decode("utf-8")
+        data_b64 = base64.b64encode(json.dumps(content, ensure_ascii=False).encode("utf-8")).decode("utf-8")
 
         mid = generate_mid()
         message_uuid = generate_uuid()
@@ -412,7 +419,7 @@ class GoofishImClient(ImTokenMixin, ImTransportMixin):
                     "conversationType": 1,
                     "content": {
                         "contentType": 101,
-                        "custom": {"type": 1, "data": data_b64},
+                        "custom": {"type": custom_type, "data": data_b64},
                     },
                     "redPointPolicy": 0,
                     "extension": {"extJson": "{}"},
@@ -423,11 +430,15 @@ class GoofishImClient(ImTokenMixin, ImTransportMixin):
                 {"actualReceivers": [full_to, full_self]},
             ],
         }
+        # 发送非幂等：code=400 时只刷新 Token 重连、不自动重发，避免重复发送同一条消息
         response = await self._send_and_wait_with_retry(
             lambda: (mid, msg), retry_after_reconnect=False
         )
-        # 与文本发送一致，识别安全拦截等业务错误并抛出明文原因
+        # IM 服务端对违规内容会返回带 reason 的 body（如 CSI_FORBID 安全拦截），
+        # 此时虽然响应携带 body 不会在 _send_and_wait 抛错，但消息实际未送达，
+        # 需在此识别为发送失败并抛出明文原因，供上层反馈给前端。
         self._raise_if_send_rejected(response)
+        # 解析服务端返回的 messageId，供消息撤回功能使用
         return {"response": response, "messageId": extract_sent_message_id(response), "uuid": message_uuid}
 
     async def recall_message(self, message_id: str) -> Dict[str, Any]:

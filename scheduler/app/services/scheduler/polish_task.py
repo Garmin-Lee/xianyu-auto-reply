@@ -24,6 +24,7 @@ from common.db.session import async_session_maker
 from common.models.xy_account import XYAccount
 from common.models.xy_catalog_item import XYCatalogItem
 from common.models.scheduled_polish_log import ScheduledPolishLog
+from common.services.item_sale_state import on_sale_condition, set_off_sale
 from common.utils.xianyu_utils import trans_cookies, generate_sign
 from common.utils.cookie_refresh import update_account_cookies_in_db
 from common.utils.time_utils import get_beijing_now_naive
@@ -227,12 +228,12 @@ class PolishTaskService:
                             )
                             break
                         
-                        # 已下架商品，直接删除商品记录
+                        # 已下架商品：标记为不在卖，设置保留，重新上架后恢复
                         if 'UNSUPPORTED_ITEM_STATUS' in error_msg or '已下架商品不支持该操作' in error_msg:
-                            await session.delete(item)
+                            set_off_sale(item, True)
                             logger.info(
                                 f"【{self.task_name}】账号 {account.account_id} 商品 {item.item_id} "
-                                f"已下架，已删除商品记录"
+                                f"已下架，标记为不在卖"
                             )
                         
                         # 记录失败日志
@@ -284,10 +285,12 @@ class PolishTaskService:
         条件：
         - account_pk = 指定账号ID
         - is_polished = False 或 NULL（未擦亮）
+        - 还在卖（已下架、已删除的不擦）
         """
         stmt = select(XYCatalogItem).where(
             XYCatalogItem.account_pk == account_pk,
             (XYCatalogItem.is_polished == False) | (XYCatalogItem.is_polished == None),
+            on_sale_condition(),
         )
         result = await session.execute(stmt)
         return list(result.scalars().all())

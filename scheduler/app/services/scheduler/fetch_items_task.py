@@ -27,6 +27,10 @@ from common.services.item_service import ItemService
 from common.utils.cookie_refresh import is_account_session_cooled
 
 
+# 每隔几轮全量拉一次在卖列表（启动后第一轮就是全量）
+FULL_SYNC_EVERY = 3
+
+
 class FetchItemsTaskService:
     """定时获取闲鱼商品任务服务"""
 
@@ -45,9 +49,11 @@ class FetchItemsTaskService:
         self.task_name = task_name
         self.page_size = page_size
         self.max_pages = max_pages
+        self._round = 0
 
     async def execute(self):
         """执行获取商品任务"""
+        self._round += 1
         logger.info(f"【{self.task_name}】开始执行")
         start_time = datetime.now()
 
@@ -142,6 +148,9 @@ class FetchItemsTaskService:
         时间倒序（新品在前），首页全部已存在即说明无新上架商品，停止翻页是安全
         的，不会漏抓新品；首次同步或有新品时仍会按需翻页直至拉全，从而在保证数据
         完整的前提下大幅降低对闲鱼接口的请求量，规避风控风险。
+
+        已下架、已删除的商品要拉全在卖列表才能看出来：商品不超过一页的账号每次都是全量，
+        更多的账号每三轮（默认一小时）全量拉一次。
         """
         async with async_session_maker() as session:
             item_svc = ItemService(session)
@@ -149,7 +158,7 @@ class FetchItemsTaskService:
                 account=account,
                 page_size=self.page_size,
                 max_pages=self.max_pages,
-                stop_when_page_all_existing=True,
+                stop_when_page_all_existing=self._round % FULL_SYNC_EVERY != 1,
             )
 
 

@@ -16,7 +16,9 @@ from typing import Any, Dict, List, Optional, Tuple
 from loguru import logger
 
 from common.utils.xianyu_utils import decrypt
-from common.utils.xianyu_message_parser import parse_content_payloads
+from common.utils.xianyu_message_parser import load_content_json, parse_content_payloads
+
+from .rich_content import parse_rich_content
 
 
 class PushMessageParser:
@@ -107,6 +109,9 @@ class PushMessageParser:
 
             # 解析 base64 内容
             text_content, images, msg_type = self._decode_content(msg_1)
+            rich = self._decode_rich_content(msg_1, msg_10)
+            if rich:
+                text_content, images, msg_type = rich["text"], [], rich["type"]
             if not text_content and not images:
                 text_content = reminder
                 msg_type = "text"
@@ -128,6 +133,8 @@ class PushMessageParser:
             return {
                 "event": "new_message",
                 "cid": cid,
+                "orderTag": str(msg_10.get("redReminder") or ""),
+                "orderTagStyle": str(msg_10.get("redReminderStyle") or ""),
                 "message": {
                     "messageId": str(msg_1.get("3", "") or ""),
                     "senderId": sender_id,
@@ -136,6 +143,7 @@ class PushMessageParser:
                     "type": msg_type,
                     "text": text_content,
                     "images": images,
+                    "card": rich["card"] if rich else None,
                     "time": msg_time,
                 },
             }
@@ -216,6 +224,19 @@ class PushMessageParser:
         except Exception as e:
             logger.warning(f"【{self.account_id}】解析卡片更新推送失败: {e}")
             return None
+
+    @staticmethod
+    def _decode_rich_content(msg_1: dict, extension: dict) -> Optional[dict]:
+        """订单卡片、宝贝、位置、文件和灰色提示，内容位置与 _decode_content 相同"""
+        msg_6 = msg_1.get("6")
+        payload = msg_6.get("3") if isinstance(msg_6, dict) else None
+        if not isinstance(payload, dict):
+            return None
+        for key in ("5", "1"):
+            rich = parse_rich_content(load_content_json(payload.get(key, "")), extension)
+            if rich:
+                return rich
+        return None
 
     def _decode_content(self, msg_1: dict) -> Tuple[str, List[str], str]:
         """

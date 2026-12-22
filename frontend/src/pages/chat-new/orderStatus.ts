@@ -22,12 +22,6 @@ export const ORDER_STATUS_META: Record<string, { label: string; className: strin
 export const getOrderStatusMeta = (status: string) =>
   ORDER_STATUS_META[status] || { label: status || '未知状态', className: 'bg-gray-100 text-gray-500' }
 
-/** 处于「待发货」语义、可执行发货/取消操作的状态集合 */
-export const SHIPPABLE_STATUSES = ['pending_ship', 'pending', 'paid', '待发货']
-
-/** 可执行取消的状态集合（含待付款） */
-export const CANCELLABLE_STATUSES = ['pending_payment', 'pending_ship', 'pending', 'paid', '待付款', '待发货']
-
 /** 发货方式 -> 中文标签 */
 export const DELIVERY_METHOD_LABELS: Record<string, string> = {
   manual: '手动发货',

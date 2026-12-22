@@ -27,6 +27,7 @@ from common.models.xy_catalog_item import XYCatalogItem
 from common.models.default_reply import DefaultReply
 from common.models.card import Card
 from common.services.card_matcher import CardMatcher
+from common.services.item_sale_state import on_sale_condition, sync_sale_state
 
 
 class ItemService:
@@ -179,6 +180,7 @@ class ItemService:
         stmt = (
             select(XYCatalogItem, XYAccount.account_id)
             .outerjoin(XYAccount, XYCatalogItem.account_pk == XYAccount.id)
+            .where(on_sale_condition())
             .order_by(XYCatalogItem.created_at.desc())
         )
         if owner_id is not None:
@@ -227,7 +229,7 @@ class ItemService:
             .outerjoin(XYAccount, XYCatalogItem.account_pk == XYAccount.id)
         )
         
-        conditions = []
+        conditions = [on_sale_condition()]
         if owner_id is not None:
             conditions.append(XYCatalogItem.owner_id == owner_id)
         if account_id:
@@ -437,6 +439,7 @@ class ItemService:
         total_saved_count = 0
         fetched_pages = 0
         matched_required_title_keyword = False
+        reached_end = False  # 在卖列表是否完整拉到最后一页
         try:
             page_number = 1
             while True:
@@ -457,6 +460,7 @@ class ItemService:
                 items = result.get("items") or []
                 if not items:
                     logger.info(f"账号[{account.account_id}]商品同步第 {page_number} 页无数据，结束获取")
+                    reached_end = True
                     break
 
                 valid_items, skipped_count = self._collect_valid_item_entries(items)
@@ -488,6 +492,7 @@ class ItemService:
                 fetched_items.extend(items)
                 total_saved_count += saved_count
                 fetched_pages = page_number
+                reached_end = len(items) < page_size
 
                 logger.info(
                     f"账号[{account.account_id}]商品同步第{page_number}页完成，本页{len(items)}件，"
@@ -520,8 +525,19 @@ class ItemService:
         finally:
             await manager.close()
 
+        # 拉全了才能判断哪些商品已经不在卖
+        hidden_count = 0
+        if reached_end:
+            on_sale_ids = [item_id for item_id, _ in self._collect_valid_item_entries(fetched_items)[0]]
+            try:
+                hidden_count, _ = await sync_sale_state(self.session, account, on_sale_ids)
+            except Exception as exc:
+                await self.session.rollback()
+                logger.error(f"账号[{account.account_id}]同步商品在卖状态失败: {exc}")
+
         return {
             "success": True,
+            "hidden_count": hidden_count,
             "message": f"获取到 {len(fetched_items)} 个商品",
             "items": fetched_items,
             "total_count": len(fetched_items),

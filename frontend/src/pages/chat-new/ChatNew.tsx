@@ -5,22 +5,20 @@
  * 不用卡片和边框，三栏直接铺在正文上，样式在 chatNew.css。
  * 支持多账号切换，基于WebSocket API获取数据
  */
-import { Fragment, useEffect, useLayoutEffect, useState, useRef, useCallback } from 'react'
-import { AlertCircle, ArrowUp, Ban, ImagePlus, Loader2, LogIn, LogOut, MessageCircle, RefreshCw, X } from 'lucide-react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useState, useRef, useCallback } from 'react'
+import { AlertCircle, ArrowUp, Ban, Loader2, MessageCircle, MoreHorizontal, RefreshCw, Search, Store, X } from 'lucide-react'
 import { cn } from '@/utils/cn'
 import { useUIStore } from '@/store/uiStore'
 import {
   getChatAccounts,
   getConnectedChatAccountIds,
   connectAccount,
-  disconnectAccount,
   getConversations,
   getMessages,
   sendTextMessage,
   sendImageMessage,
   queryUserInfos,
   getAccountProfile,
-  getCustomerOrders,
   getQuickPhrases,
   createQuickPhrase,
   updateQuickPhrase,
@@ -29,20 +27,24 @@ import {
   getOfficialBlacklistStatus,
   changeOfficialBlacklist,
   type ChatAccount,
+  type ChatCard,
   type Conversation,
   type ChatMessage,
-  type CustomerOrder,
   type QuickPhrase,
+  type WsPushMessage,
 } from '@/api/chatNew'
-import { cancelOrder, fetchXianyuOrders, getOrderDetail, manualDelivery, noLogisticsDelivery, type OrderDetail } from '@/api/orders'
+import {
+  getEmojis, getFileUrl, getStats, sendFile, sendItem, sendLocation, type ChatEmoji, type SendResult,
+} from '@/api/chatWorkbench'
 import { useChatNewWs } from './useChatNewWs'
 import { appendMsg, mergeConversations, mergeMessages, toTimestampMs } from './chat_history_merge'
 import { ChatHistoryRecovery, recoverConversations, recoverMessages,
   type ConversationCache, type MessageCache } from './chat_history_recovery'
 import { ConfirmModal } from '@/components/common/ConfirmModal'
-import { CustomerOrdersPanel } from './CustomerOrdersPanel'
+import { BuyerPanel } from './BuyerPanel'
+import { ComposerTools } from './ComposerTools'
+import { EmojiText, MessageBody, type EmojiMap } from './MessageBody'
 import { QuickPhrasesPanel } from './QuickPhrasesPanel'
-import { OrderDetailModal } from './OrderDetailModal'
 import './chatNew.css'
 
 /** 检查昵称是否为纯数字（如用户ID），纯数字视为无效昵称 */
@@ -54,6 +56,16 @@ const canRecallMessage = (message: ChatMessage) =>
   message.type !== 'system' &&
   Date.now() - toTimestampMs(message.time) >= 0 &&
   Date.now() - toTimestampMs(message.time) <= 120_000
+
+/** 订单标签颜色：1 进行中，10 成功，其余灰色 */
+const ORDER_TAG_TONE: Record<string, string> = { '1': 'is-wait', '10': 'is-ok' }
+/** 上次看的账号，打开页面时先显示它 */
+const LAST_ACCOUNT_KEY = 'xy-chat-account'
+/** 账号掉线后自动重连的间隔和连续失败上限 */
+const RECONNECT_INTERVAL_MS = 60_000
+const RECONNECT_MAX_FAILURES = 3
+
+const convName = (conv: Conversation) => conv.otherUserName || conv.otherUserId || '未知用户'
 
 /** 买家头像，没有头像时显示昵称第一个字 */
 function Avatar({ src, name }: { src?: string; name: string }) {
@@ -68,15 +80,20 @@ export function ChatNew() {
   const [accounts, setAccounts] = useState<ChatAccount[]>([])
   const [activeAccountId, setActiveAccountId] = useState('')
   const [loadingAccounts, setLoadingAccounts] = useState(false)
-  const [connectingId, setConnectingId] = useState('')
+  const [connectingIds, setConnectingIds] = useState<string[]>([])
+  const connectingRef = useRef(new Set<string>())
+  /** 其他账号收到的未读消息数，切过去后清零 */
+  const [accountUnread, setAccountUnread] = useState<Record<string, number>>({})
+  const [stats, setStats] = useState<{ responseRate: number | null; receptionCount: number | null } | null>(null)
   const [accountPage, setAccountPage] = useState(1)
   const [accountHasMore, setAccountHasMore] = useState(false)
-  const accountListRef = useRef<HTMLDivElement>(null)
 
   // 会话相关
   const [conversations, setConversations] = useState<Conversation[]>([])
   const [loadingConvs, setLoadingConvs] = useState(false)
   const [activeCid, setActiveCid] = useState('')
+  const [convKeyword, setConvKeyword] = useState('')
+  const [unreadOnly, setUnreadOnly] = useState(false)
   const [convHasMore, setConvHasMore] = useState(false)
   const [convCursor, setConvCursor] = useState<number | null>(null)
 
@@ -96,19 +113,17 @@ export function ChatNew() {
   // 发送消息
   const [inputText, setInputText] = useState('')
   const [sending, setSending] = useState(false)
-  // 发送图片：隐藏的文件选择框引用
-  const imageInputRef = useRef<HTMLInputElement>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
+  const [emojis, setEmojis] = useState<ChatEmoji[]>([])
+  const emojiMap: EmojiMap = useMemo(() => new Map(emojis.map((emoji) => [emoji.alias, emoji.url])), [emojis])
   const [pendingImage, setPendingImage] = useState<{ file: File; previewUrl: string } | null>(null)
   const pendingImageRef = useRef<{ file: File; previewUrl: string } | null>(null)
 
-  // 当前客户订单与快捷短语
-  const [customerOrders, setCustomerOrders] = useState<CustomerOrder[]>([])
-  const [loadingOrders, setLoadingOrders] = useState(false)
-  const [deliveringOrderNo, setDeliveringOrderNo] = useState('')
-  const [confirmingOrderNo, setConfirmingOrderNo] = useState('')
-  const [cancellingOrderNo, setCancellingOrderNo] = useState('')
-  const [orderDetail, setOrderDetail] = useState<OrderDetail | null>(null)
-  const [loadingOrderDetail, setLoadingOrderDetail] = useState(false)
+  // 右侧买家信息与快捷回复
+  const [toolTab, setToolTab] = useState<'buyer' | 'phrases'>('buyer')
+  const [orderSignal, setOrderSignal] = useState(0)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menuRef = useRef<HTMLDivElement>(null)
   const [blacklisting, setBlacklisting] = useState(false)
   const [isOfficiallyBlocked, setIsOfficiallyBlocked] = useState(false)
   const [recallingMessageId, setRecallingMessageId] = useState('')
@@ -129,8 +144,8 @@ export function ChatNew() {
   const [wsAccountIds, setWsAccountIds] = useState<string[]>([])
 
   // 窄屏 Tab 切换（宽屏三栏并排，本 state 不影响宽屏布局）
-  type MobileTab = 'accounts' | 'convs' | 'chat' | 'tools'
-  const [mobileTab, setMobileTab] = useState<MobileTab>('accounts')
+  type MobileTab = 'convs' | 'chat' | 'tools'
+  const [mobileTab, setMobileTab] = useState<MobileTab>('convs')
 
   const requestConfirm = useCallback((options: {
     title?: string
@@ -154,12 +169,15 @@ export function ChatNew() {
     setConfirmDialog(null)
   }
 
+  // 用 ref 保持 accounts 最新引用，避免 effect 闭包取到旧值
+  const accountsRef = useRef(accounts)
+  useEffect(() => { accountsRef.current = accounts }, [accounts])
+
   // 用 ref 保存当前选中的账号和会话，供 WebSocket 回调使用（避免闭包问题）
   const activeAccountIdRef = useRef(activeAccountId)
   useEffect(() => { activeAccountIdRef.current = activeAccountId }, [activeAccountId])
   const activeCidRef = useRef(activeCid)
   useEffect(() => { activeCidRef.current = activeCid }, [activeCid])
-  const reloadOrdersRef = useRef<() => void>(() => {})
   const convCursorRef = useRef<number | null>(null)
   useEffect(() => { convCursorRef.current = convCursor }, [convCursor])
   const msgCursorRef = useRef<number | null>(null)
@@ -249,12 +267,13 @@ export function ChatNew() {
 
   // ==================== WebSocket 实时推送（多账号） ====================
   /** 更新会话列表的通用逻辑（可作用于 state 数组或缓存数组） */
-  const updateConvList = (convs: Conversation[], cid: string, summary: string, msg: ChatMessage, isViewing: boolean): Conversation[] => {
+  const updateConvList = (convs: Conversation[], cid: string, summary: string, msg: ChatMessage, isViewing: boolean, push: WsPushMessage): Conversation[] => {
+    const tag = push.orderTag ? { orderTag: push.orderTag, orderTagStyle: push.orderTagStyle } : {}
     const exists = convs.some((c) => c.cid === cid)
     if (exists) {
       const updated = convs.map((c) => {
         if (c.cid !== cid) return c
-        return { ...c, lastMessageSummary: summary, lastMessageTime: msg.time, unreadCount: isViewing ? 0 : c.unreadCount + 1 }
+        return { ...c, ...tag, lastMessageSummary: summary, lastMessageTime: msg.time, unreadCount: isViewing ? 0 : c.unreadCount + 1 }
       })
       const target = updated.find((c) => c.cid === cid)!
       return [target, ...updated.filter((c) => c.cid !== cid)]
@@ -267,17 +286,18 @@ export function ChatNew() {
       otherUserAvatar: '', itemTitle: '',
       lastMessageSummary: summary, lastMessageTime: msg.time,
       unreadCount: isViewing ? 0 : 1,
+      ...tag,
     }
     return [newConv, ...convs]
   }
 
-  const handleWsNewMessage = useCallback((accountId: string, cid: string, msg: ChatMessage) => {
+  const handleWsNewMessage = useCallback((accountId: string, cid: string, msg: ChatMessage, push: WsPushMessage) => {
     const summary = msg.type === 'image' ? '[图片]' : (msg.text || '').slice(0, 50)
     const isActiveAccount = accountId === activeAccountIdRef.current
     const isViewingConv = isActiveAccount && cid === activeCidRef.current
     const conversationCache = convsCacheRef.current[accountId]
     if (conversationCache) {
-      conversationCache.convs = updateConvList(conversationCache.convs, cid, summary, msg, isViewingConv)
+      conversationCache.convs = updateConvList(conversationCache.convs, cid, summary, msg, isViewingConv, push)
     }
     let messageCache = msgsCacheRef.current[accountId]?.[cid]
     if (!messageCache && isViewingConv) {
@@ -288,15 +308,19 @@ export function ChatNew() {
     }
     // 当前账号的非当前会话也更新缓存；补偿边界保存在独立对象中。
     if (messageCache) messageCache.msgs = appendMsg(messageCache.msgs, msg)
+    if (!isActiveAccount && !msg.isSelf) {
+      setAccountUnread((prev) => ({ ...prev, [accountId]: (prev[accountId] || 0) + 1 }))
+    }
     if (isActiveAccount) {
       const nextConversations = conversationCache?.convs ??
-        updateConvList(conversationsRef.current, cid, summary, msg, isViewingConv)
+        updateConvList(conversationsRef.current, cid, summary, msg, isViewingConv, push)
       conversationsRef.current = nextConversations
       setConversations(nextConversations)
       if (isViewingConv && messageCache) {
         messagesRef.current = messageCache.msgs
         setMessages(messageCache.msgs)
-        window.setTimeout(() => reloadOrdersRef.current(), 900)
+        // 下单、付款、退款等消息会带卡片或订单标签，这时刷新右侧订单
+        if (msg.card?.kind === 'order' || msg.type === 'system' || push.orderTag) setOrderSignal((n) => n + 1)
       }
     }
   }, [])
@@ -394,60 +418,80 @@ export function ChatNew() {
     }
   }, [addToast])
 
-  // ==================== 连接/断开 ====================
-  const handleConnect = async (accountId: string) => {
-    setConnectingId(accountId)
+  // ==================== 自动连接 ====================
+  /** 连接一个账号，成功返回 true；自动连接失败不弹提示，列表里会显示「未连接」 */
+  const connect = useCallback(async (accountId: string, silent: boolean): Promise<boolean> => {
+    if (connectingRef.current.has(accountId)) return false
+    connectingRef.current.add(accountId)
+    setConnectingIds([...connectingRef.current])
     try {
       const res = await connectAccount(accountId)
-      if (res.success) {
-        addToast({ message: '连接成功', type: 'success' })
-        await loadAccounts()
-        selectAccount(accountId)
-        setWsAccountIds((prev) => prev.includes(accountId) ? prev : [...prev, accountId])
-        // 手机端：连接成功后自动切到"会话"Tab（桌面端不受影响）
-        setMobileTab('convs')
-      } else {
-        addToast({ message: res.message || '连接失败', type: 'error' })
-      }
+      if (!res.success) throw new Error(res.message || '连接失败')
+      const markConnected = (list: ChatAccount[]) => list.map((a) => (a.account_id === accountId ? { ...a, connected: true } : a))
+      accountsRef.current = markConnected(accountsRef.current)
+      setAccounts(markConnected)
+      setWsAccountIds((prev) => (prev.includes(accountId) ? prev : [...prev, accountId]))
+      return true
     } catch (e: any) {
-      addToast({ message: e.message || '连接失败', type: 'error' })
+      if (!silent) addToast({ message: e.message || '连接失败', type: 'error' })
+      return false
     } finally {
-      setConnectingId('')
+      connectingRef.current.delete(accountId)
+      setConnectingIds([...connectingRef.current])
     }
-  }
+  }, [addToast])
 
-  const handleDisconnect = async (accountId: string) => {
-    prepareAccountRecovery(accountId, true)
-    try {
-      await disconnectAccount(accountId)
-      addToast({ message: '已断开连接', type: 'success' })
-      setWsAccountIds((prev) => prev.filter((id) => id !== accountId))
-      if (activeAccountId === accountId) {
-        selectAccount('')
-        setConversations([])
-        selectCid('')
-        setMessages([])
-        // 手机端：当前账号被断开后回到"账号"Tab
-        setMobileTab('accounts')
-      }
-      await loadAccounts()
-    } catch (e: any) {
-      addToast({ message: e.message || '断开失败', type: 'error' })
-    }
-  }
+  const openAccount = useCallback((accountId: string) => {
+    localStorage.setItem(LAST_ACCOUNT_KEY, accountId)
+    setAccountUnread((prev) => ({ ...prev, [accountId]: 0 }))
+    setWsAccountIds((prev) => (prev.includes(accountId) ? prev : [...prev, accountId]))
+    selectAccount(accountId)
+  }, [selectAccount])
 
-  /** 点击账号卡片：已连接则选中，未连接则自动连接 */
+  /** 点账号直接切过去；没连上的先连接 */
   const handleSelectAccount = async (acc: ChatAccount) => {
-    if (acc.connected) {
-      selectAccount(acc.account_id)
-      // 选中已连接账号时也建立 WebSocket（页面刷新后首次选中时触发）
-      setWsAccountIds((prev) => prev.includes(acc.account_id) ? prev : [...prev, acc.account_id])
-      // 手机端：选中已连接账号后切到"会话"Tab
-      setMobileTab('convs')
-    } else {
-      await handleConnect(acc.account_id)
-    }
+    if (acc.connected || await connect(acc.account_id, false)) openAccount(acc.account_id)
   }
+
+  // 打开页面：先显示上次看的账号，再依次把其他账号也连上
+  const autoStartedRef = useRef(false)
+  useEffect(() => {
+    if (autoStartedRef.current || accounts.length === 0) return
+    autoStartedRef.current = true
+    const last = localStorage.getItem(LAST_ACCOUNT_KEY)
+    const queue = accounts.filter((a) => a.connected || a.status === 'active').sort((a, b) =>
+      Number(b.account_id === last) - Number(a.account_id === last) || Number(b.connected) - Number(a.connected))
+    void (async () => {
+      for (const acc of queue) {
+        const online = acc.connected || await connect(acc.account_id, true)
+        if (online && !activeAccountIdRef.current) openAccount(acc.account_id)
+      }
+    })()
+  }, [accounts, connect, openAccount])
+
+  // 掉线的账号每分钟自动重连一次，连续失败三次就停，等手动点
+  const reconnectFailuresRef = useRef<Record<string, number>>({})
+  useEffect(() => {
+    const timer = window.setInterval(async () => {
+      if (document.hidden) return
+      for (const acc of accountsRef.current) {
+        const failures = reconnectFailuresRef.current[acc.account_id] || 0
+        if (acc.connected || acc.status !== 'active' || failures >= RECONNECT_MAX_FAILURES) continue
+        reconnectFailuresRef.current[acc.account_id] = await connect(acc.account_id, true) ? 0 : failures + 1
+      }
+    }, RECONNECT_INTERVAL_MS)
+    return () => window.clearInterval(timer)
+  }, [connect])
+
+  // 昨天的接待数据、闲鱼表情
+  useEffect(() => {
+    setStats(null)
+    if (!activeAccountId) return
+    let cancelled = false
+    getStats(activeAccountId).then((data) => { if (!cancelled) setStats(data) }).catch(() => {})
+    if (!emojis.length) getEmojis(activeAccountId).then(setEmojis).catch(() => {})
+    return () => { cancelled = true }
+  }, [activeAccountId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ==================== 加载会话列表 ====================
   const loadConversations = useCallback(async (accountId: string, append = false, merge = false) => {
@@ -514,10 +558,6 @@ export function ChatNew() {
       if (requestId === convRequestIdRef.current[accountId] && isActive()) setLoadingConvs(false)
     })
   }, [addToast])
-
-  // 用 ref 保持 accounts 最新引用，避免 effect 闭包取到旧值
-  const accountsRef = useRef(accounts)
-  useEffect(() => { accountsRef.current = accounts }, [accounts])
 
   // ==================== 加载用户信息（头像+昵称） ====================
   // 找出缺少头像或昵称的会话，构建 [{userId, cid}] 查询列表
@@ -739,36 +779,6 @@ export function ChatNew() {
     return () => { cancelled = true }
   }, [activeAccountId, activeCid])
 
-  const loadCustomerOrders = useCallback(async (silent = false) => {
-    if (!activeAccountId || !activeConversation?.otherUserId) {
-      setCustomerOrders([])
-      return
-    }
-    if (!silent) setLoadingOrders(true)
-    try {
-      const data = await getCustomerOrders(activeAccountId, activeConversation.otherUserId, activeCid)
-      setCustomerOrders(data)
-    } catch (e: any) {
-      addToast({ message: e.message || '获取客户订单失败', type: 'error' })
-    } finally {
-      if (!silent) setLoadingOrders(false)
-    }
-  }, [activeAccountId, activeCid, activeConversation?.otherUserId, addToast])
-
-  useEffect(() => {
-    loadCustomerOrders()
-  }, [loadCustomerOrders])
-
-  useEffect(() => {
-    reloadOrdersRef.current = () => { void loadCustomerOrders(true) }
-  }, [loadCustomerOrders])
-
-  useEffect(() => {
-    if (!activeCid) return
-    const timer = window.setInterval(() => { void loadCustomerOrders(true) }, 15000)
-    return () => window.clearInterval(timer)
-  }, [activeCid, loadCustomerOrders])
-
   const loadQuickPhrases = useCallback(async () => {
     try {
       setQuickPhrases(await getQuickPhrases())
@@ -818,78 +828,18 @@ export function ChatNew() {
     }
   }
 
-  const handleSyncOrders = async () => {
-    if (!activeAccountId || loadingOrders) return
-    setLoadingOrders(true)
-    try {
-      const res = await fetchXianyuOrders(activeAccountId)
-      addToast({ message: res.message || '订单同步完成', type: res.success ? 'success' : 'error' })
-      await loadCustomerOrders()
-    } catch (e: any) {
-      addToast({ message: e.message || '同步订单失败', type: 'error' })
-    } finally {
-      setLoadingOrders(false)
+  // 点菜单外面或按 Esc 收起
+  useEffect(() => {
+    if (!menuOpen) return
+    const onDown = (e: MouseEvent) => { if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false) }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false) }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey)
     }
-  }
-
-  const handleDeliverOrder = async (orderNo: string) => {
-    if (!(await requestConfirm({ message: `确认立即发货订单 ${orderNo} 吗？`, confirmText: '发货' }))) return
-    setDeliveringOrderNo(orderNo)
-    try {
-      const res = await manualDelivery(orderNo)
-      addToast({
-        message: res.message || (res.success ? '发货成功' : '发货失败'),
-        type: res.success ? ((res.data?.delivery_incomplete || res.data?.delivery_configuration_changed) ? 'warning' : 'success') : 'error',
-      })
-      await loadCustomerOrders()
-    } catch (e: any) {
-      addToast({ message: e.message || '发货失败', type: 'error' })
-    } finally {
-      setDeliveringOrderNo('')
-    }
-  }
-
-
-  const handleNoLogisticsDelivery = async (orderNo: string) => {
-    if (!(await requestConfirm({ message: `确认将订单 ${orderNo} 标记为无物流发货吗？`, confirmText: '无物流发货' }))) return
-    setConfirmingOrderNo(orderNo)
-    try {
-      const res = await noLogisticsDelivery(orderNo)
-      addToast({ message: res.message || (res.success ? '无物流发货成功' : '无物流发货失败'), type: res.success ? 'success' : 'error' })
-      await loadCustomerOrders(true)
-    } catch (e: any) {
-      addToast({ message: e.message || '无物流发货失败', type: 'error' })
-    } finally {
-      setConfirmingOrderNo('')
-    }
-  }
-
-  const handleCancelOrder = async (orderNo: string) => {
-    if (!(await requestConfirm({ message: `确认取消客户订单 ${orderNo} 吗？取消后无法恢复。`, confirmText: '取消订单', type: 'danger' }))) return
-    setCancellingOrderNo(orderNo)
-    try {
-      const res = await cancelOrder(orderNo)
-      addToast({ message: res.message || (res.success ? '订单已取消' : '取消订单失败'), type: res.success ? 'success' : 'error' })
-      await loadCustomerOrders(true)
-    } catch (e: any) {
-      addToast({ message: e.message || '取消订单失败', type: 'error' })
-    } finally {
-      setCancellingOrderNo('')
-    }
-  }
-
-  const handleViewOrderDetail = async (orderNo: string) => {
-    setLoadingOrderDetail(true)
-    try {
-      const res = await getOrderDetail(orderNo, true)
-      setOrderDetail(res.data)
-      await loadCustomerOrders(true)
-    } catch (e: any) {
-      addToast({ message: e.message || '获取订单详情失败', type: 'error' })
-    } finally {
-      setLoadingOrderDetail(false)
-    }
-  }
+  }, [menuOpen])
 
   const handleBlacklistCustomer = async () => {
     if (!activeConversation || !activeAccountId || blacklisting) return
@@ -1068,11 +1018,6 @@ export function ChatNew() {
     return `clipboard-${Date.now()}.${extMap[type] || 'png'}`
   }
 
-  const handlePickImage = () => {
-    if (sending) return
-    imageInputRef.current?.click()
-  }
-
   const validateImageFile = (file: File) => {
     if (!file.type.startsWith('image/')) {
       addToast({ message: '请选择图片文件', type: 'error' })
@@ -1150,12 +1095,68 @@ export function ChatNew() {
     }
   }
 
-  const handleImageSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    // 选完即清空 value，保证同一张图片可重复选择触发 onChange
-    e.target.value = ''
-    if (!file) return
-    await sendImageFile(file)
+  /** 放到输入框里，点发送才发 */
+  const showPendingImage = (file: File) => {
+    if (!validateImageFile(file)) return
+    setPendingImage((prev) => {
+      if (prev) URL.revokeObjectURL(prev.previewUrl)
+      return { file, previewUrl: URL.createObjectURL(file) }
+    })
+  }
+
+  const showError = useCallback((message: string) => addToast({ message, type: 'error' }), [addToast])
+
+  /** 在光标处插入表情 */
+  const insertEmoji = (alias: string) => {
+    const input = inputRef.current
+    const at = input?.selectionStart ?? inputText.length
+    const end = input?.selectionEnd ?? at
+    setInputText(inputText.slice(0, at) + alias + inputText.slice(end))
+    requestAnimationFrame(() => {
+      input?.focus()
+      input?.setSelectionRange(at + alias.length, at + alias.length)
+    })
+  }
+
+  /** 发宝贝、位置、文件 */
+  const sendCard = async (send: (to: { cid: string; toUserId: string }) => Promise<SendResult>) => {
+    if (!activeConversation || sending) return
+    const cid = activeConversation.cid
+    setSending(true)
+    try {
+      const { messageId, card } = await send({ cid, toUserId: activeConversation.otherUserId })
+      if (!card) return
+      const time = Date.now()
+      const sentMsg: ChatMessage = {
+        messageId,
+        senderId: activeAccountId,
+        senderName: '',
+        isSelf: true,
+        type: 'card',
+        text: card.title,
+        images: [],
+        card,
+        time,
+        failed: false,
+      }
+      // 上传文件要等一会儿，期间可能已经切到别的会话
+      if (activeCidRef.current === cid) setMessages((prev) => appendMsg(prev, sentMsg))
+      setConversations((prev) => prev.map((c) => (
+        c.cid === cid ? { ...c, lastMessageSummary: card.title.slice(0, 50), lastMessageTime: time } : c
+      )))
+    } catch (e: any) {
+      showError(e.message || '发送失败')
+    } finally {
+      setSending(false)
+    }
+  }
+
+  const handleOpenFile = async (card: ChatCard) => {
+    try {
+      window.location.assign(await getFileUrl(activeAccountId, activeCid, card.fileKey || '', card.title))
+    } catch (e: any) {
+      showError(e.message || '打开文件失败')
+    }
   }
 
   const handlePasteImage = async (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
@@ -1174,12 +1175,7 @@ export function ChatNew() {
       type: blob.type || 'image/png',
       lastModified: Date.now(),
     })
-    if (!validateImageFile(file)) return
-
-    setPendingImage((prev) => {
-      if (prev) URL.revokeObjectURL(prev.previewUrl)
-      return { file, previewUrl: URL.createObjectURL(file) }
-    })
+    showPendingImage(file)
   }
 
   const handleSendMessage = async () => {
@@ -1209,23 +1205,26 @@ export function ChatNew() {
       d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
   }
 
-  /** 会话列表里的时间：今天显示时分，其他日子只显示日期 */
+  /** 会话列表里的时间：一天内显示多久以前，更早的只显示日期 */
   const formatListTime = (ts: number) => {
     if (!ts) return ''
-    const d = new Date(ts)
-    return d.toDateString() === new Date().toDateString()
-      ? d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
-      : d.toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' })
+    const minutes = Math.floor((Date.now() - ts) / 60_000)
+    if (minutes < 1) return '刚刚'
+    if (minutes < 60) return `${minutes}分钟前`
+    if (minutes < 1440) return `${Math.floor(minutes / 60)}小时前`
+    return new Date(ts).toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' })
   }
 
   // ==================== 渲染 ====================
   // 窄屏各 Tab 对应未读 / 状态提示
   const totalUnread = conversations.reduce((sum, c) => sum + (c.unreadCount || 0), 0)
+  const keyword = convKeyword.trim().toLowerCase()
+  const shownConversations = conversations.filter((c) =>
+    (!unreadOnly || c.unreadCount > 0 || c.cid === activeCid) && (!keyword || convName(c).toLowerCase().includes(keyword)))
   const tabItems: Array<{ key: MobileTab; label: string; badge?: number; disabled?: boolean }> = [
-    { key: 'accounts', label: '账号' },
-    { key: 'convs', label: '会话', badge: totalUnread, disabled: !activeAccountId },
+    { key: 'convs', label: '会话', badge: totalUnread },
     { key: 'chat', label: '聊天', disabled: !activeCid },
-    { key: 'tools', label: '订单', disabled: !activeCid },
+    { key: 'tools', label: '买家', disabled: !activeCid },
   ]
 
   return (
@@ -1249,164 +1248,122 @@ export function ChatNew() {
       <div className="cx-body" data-tab={mobileTab}>
         {/* 左栏：账号 + 会话 */}
         <aside className="cx-side" aria-label="账号和会话">
-          <section className="cx-accounts">
-            <div className="cx-side-head">
-              <h1>在线聊天</h1>
-              <button type="button" onClick={() => loadAccounts()} className="cx-icon-btn" title="刷新账号" aria-label="刷新账号">
-                <RefreshCw className={loadingAccounts ? 'animate-spin' : ''} />
-              </button>
-            </div>
-            <div
-              ref={accountListRef}
-              className="cx-list"
-              onScroll={(e) => {
-                const el = e.currentTarget
-                if (el.scrollHeight - el.scrollTop - el.clientHeight < 40) {
-                  loadMoreAccounts()
-                }
-              }}
+          <div className="cx-side-head">
+            <h1>在线聊天</h1>
+            <button
+              type="button"
+              onClick={() => { void loadAccounts(); if (activeAccountId) { setConvCursor(null); void loadConversations(activeAccountId) } }}
+              className="cx-icon-btn"
+              title="刷新"
+              aria-label="刷新"
             >
-              {loadingAccounts && accounts.length === 0 ? (
-                <div className="cx-empty"><Loader2 className="cx-spin" /></div>
-              ) : accounts.length === 0 ? (
-                <p className="cx-empty">暂无可用账号</p>
-              ) : (
-                <>
-                  {accounts.map((acc) => {
-                    const name = acc.display_name || acc.remark || acc.account_id
-                    const statusText = acc.connected ? '已连接' : acc.status !== 'active' ? '已禁用' : '未连接'
-                    return (
-                      <div key={acc.account_id} className={cn('cx-account', activeAccountId === acc.account_id && 'is-active')}>
-                        <button
-                          type="button"
-                          className="cx-row"
-                          onClick={() => handleSelectAccount(acc)}
-                          title={`${name}\n${acc.account_id}\n${statusText}`}
-                        >
-                          <span className="cx-avatar">
-                            {name.charAt(0).toUpperCase()}
-                            <i className={cn('cx-dot', acc.connected ? 'is-on' : acc.status !== 'active' && 'is-warn')} />
-                          </span>
-                          <span className="cx-row-text">
-                            <span className="cx-row-title">{name}</span>
-                            <span className="cx-row-sub">
-                              {!acc.connected && `${statusText} · `}
-                              {acc.remark && acc.remark !== name ? acc.remark : acc.account_id}
-                            </span>
-                          </span>
-                        </button>
-                        {acc.connected ? (
-                          <button
-                            type="button"
-                            onClick={() => handleDisconnect(acc.account_id)}
-                            className="cx-icon-btn cx-row-action is-danger"
-                            title="断开"
-                            aria-label={`断开 ${name}`}
-                          >
-                            <LogOut />
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => handleConnect(acc.account_id)}
-                            disabled={!!connectingId}
-                            className="cx-icon-btn cx-row-action is-shown"
-                            title="连接"
-                            aria-label={`连接 ${name}`}
-                          >
-                            {connectingId === acc.account_id ? <Loader2 className="animate-spin" /> : <LogIn />}
-                          </button>
-                        )}
-                      </div>
-                    )
-                  })}
-                  {accountHasMore && (
-                    <button type="button" onClick={loadMoreAccounts} disabled={loadingAccounts} className="cx-more">
-                      {loadingAccounts ? '加载中...' : '加载更多'}
-                    </button>
-                  )}
-                </>
-              )}
-            </div>
-          </section>
-
-          {activeAccountId && (
-            <section className="cx-convs">
-              <div className="cx-group-head">
-                <span>会话</span>
+              <RefreshCw className={loadingAccounts || loadingConvs ? 'animate-spin' : ''} />
+            </button>
+          </div>
+          <div
+            className="cx-accounts"
+            onScroll={(e) => {
+              const el = e.currentTarget
+              if (el.scrollHeight - el.scrollTop - el.clientHeight < 40) loadMoreAccounts()
+            }}
+          >
+            {loadingAccounts && accounts.length === 0 && <div className="cx-empty"><Loader2 className="cx-spin" /></div>}
+            {!loadingAccounts && accounts.length === 0 && <p className="cx-empty">暂无可用账号</p>}
+            {accounts.map((acc) => {
+              const name = acc.display_name || acc.remark || acc.account_id
+              const connecting = connectingIds.includes(acc.account_id)
+              const state = acc.connected ? '' : connecting ? '连接中' : acc.status !== 'active' ? '已禁用' : '未连接'
+              const unread = acc.account_id === activeAccountId ? 0 : accountUnread[acc.account_id] || 0
+              return (
                 <button
                   type="button"
-                  onClick={() => { setConvCursor(null); loadConversations(activeAccountId) }}
-                  className="cx-icon-btn"
-                  title="刷新会话"
-                  aria-label="刷新会话"
+                  key={acc.account_id}
+                  className={cn('cx-account', activeAccountId === acc.account_id && 'is-active')}
+                  onClick={() => handleSelectAccount(acc)}
+                  disabled={connecting}
+                  title={[name, acc.account_id, state || '已连接'].join('\n')}
                 >
-                  <RefreshCw className={loadingConvs ? 'animate-spin' : ''} />
+                  <i className={cn('cx-dot', acc.connected ? 'is-on' : acc.status !== 'active' && 'is-warn')} />
+                  <span className="cx-row-title">{name}</span>
+                  <span className="cx-row-sub">{state || acc.remark || acc.account_id}</span>
+                  {unread > 0 && <span className="cx-badge">{unread > 99 ? '99+' : unread}</span>}
                 </button>
+              )
+            })}
+          </div>
+
+          {activeAccountId && (
+            <>
+              {stats && (
+                <dl className="cx-stats">
+                  <div><dd>{stats.responseRate == null ? '--' : stats.responseRate.toFixed(1)}<small>%</small></dd><dt>昨日1分钟响应率</dt></div>
+                  <div><dd>{stats.receptionCount ?? '--'}<small>人</small></dd><dt>昨日接待人数</dt></div>
+                </dl>
+              )}
+              <div className="cx-conv-filter">
+                <label className="cx-search">
+                  <Search />
+                  <input value={convKeyword} onChange={(e) => setConvKeyword(e.target.value)} placeholder="搜索昵称" aria-label="搜索昵称" />
+                </label>
+                <div className="cx-pills">
+                  <button type="button" className={cn('cx-pill', !unreadOnly && 'is-active')} onClick={() => setUnreadOnly(false)}>全部</button>
+                  <button type="button" className={cn('cx-pill', unreadOnly && 'is-active')} onClick={() => setUnreadOnly(true)}>
+                    未读{totalUnread > 0 && ` ${totalUnread > 99 ? '99+' : totalUnread}`}
+                  </button>
+                </div>
               </div>
               <div
                 className="cx-list"
                 onScroll={(e) => {
                   const el = e.currentTarget
-                  if (el.scrollHeight - el.scrollTop - el.clientHeight < 40 && convHasMore && !loadingConvs && activeAccountId) {
+                  if (el.scrollHeight - el.scrollTop - el.clientHeight < 40 && convHasMore && !loadingConvs) {
                     loadConversations(activeAccountId, true)
                   }
                 }}
               >
                 {loadingConvs && conversations.length === 0 ? (
                   <div className="cx-empty"><Loader2 className="cx-spin" /></div>
-                ) : conversations.length === 0 ? (
+                ) : shownConversations.length === 0 ? (
                   <p className="cx-empty">
-                    {accounts.find((a) => a.account_id === activeAccountId)?.connected ? '暂无会话' : '账号未连接'}
+                    {!accounts.find((a) => a.account_id === activeAccountId)?.connected ? '账号未连接'
+                      : conversations.length === 0 ? '暂无会话' : '没有找到'}
                   </p>
-                ) : (
-                  <>
-                    {conversations.map((conv, idx) => {
-                      const name = conv.otherUserName || conv.otherUserId || '未知用户'
-                      return (
-                        <button
-                          type="button"
-                          key={conv.cid || `conv-${idx}`}
-                          className={cn('cx-row', activeCid === conv.cid && 'is-active')}
-                          onClick={() => handleSelectConversation(conv.cid)}
-                          title={conv.itemTitle || undefined}
-                        >
-                          <Avatar src={conv.otherUserAvatar} name={name} />
-                          <span className="cx-row-text">
-                            <span className="cx-row-line">
-                              <span className="cx-row-title">{name}</span>
-                              <span className="cx-row-time">{formatListTime(conv.lastMessageTime)}</span>
-                            </span>
-                            <span className="cx-row-line">
-                              <span className="cx-row-sub">{conv.lastMessageSummary || '暂无消息'}</span>
-                              {conv.unreadCount > 0 && (
-                                <span className="cx-badge">{conv.unreadCount > 99 ? '99+' : conv.unreadCount}</span>
-                              )}
-                            </span>
-                          </span>
-                        </button>
-                      )
-                    })}
-                    {convHasMore && (
-                      <button
-                        type="button"
-                        onClick={() => loadConversations(activeAccountId, true)}
-                        disabled={loadingConvs}
-                        className="cx-more"
-                      >
-                        {loadingConvs ? '加载中...' : '加载更多'}
-                      </button>
-                    )}
-                  </>
+                ) : shownConversations.map((conv, idx) => (
+                  <button
+                    type="button"
+                    key={conv.cid || `conv-${idx}`}
+                    className={cn('cx-row cx-conv', activeCid === conv.cid && 'is-active')}
+                    onClick={() => handleSelectConversation(conv.cid)}
+                    title={conv.itemTitle || undefined}
+                  >
+                    <span className="cx-conv-avatar">
+                      <Avatar src={conv.otherUserAvatar} name={convName(conv)} />
+                      {conv.unreadCount > 0 && <span className="cx-badge">{conv.unreadCount > 99 ? '99+' : conv.unreadCount}</span>}
+                    </span>
+                    <span className="cx-row-text">
+                      <span className="cx-conv-name">
+                        <span className="cx-row-title">{convName(conv)}</span>
+                        {conv.orderTag && <span className={cn('cx-order-tag', ORDER_TAG_TONE[conv.orderTagStyle || ''])}>{conv.orderTag}</span>}
+                      </span>
+                      <span className="cx-row-sub"><EmojiText text={conv.lastMessageSummary || '暂无消息'} emojis={emojiMap} /></span>
+                      <span className="cx-row-time">{formatListTime(conv.lastMessageTime)}</span>
+                    </span>
+                    {conv.itemPic && <img src={conv.itemPic} alt="" className="cx-thumb" loading="lazy" />}
+                  </button>
+                ))}
+                {convHasMore && conversations.length > 0 && (
+                  <button type="button" onClick={() => loadConversations(activeAccountId, true)} disabled={loadingConvs} className="cx-more">
+                    {loadingConvs ? '加载中...' : '加载更多'}
+                  </button>
                 )}
               </div>
-            </section>
+            </>
           )}
         </aside>
 
         {/* 中间：聊天记录 */}
         <section className="cx-chat" aria-label="聊天记录">
-          {!activeCid ? (
+          {!activeConversation ? (
             <div className="cx-blank">
               <MessageCircle />
               <span>未选择会话</span>
@@ -1415,18 +1372,37 @@ export function ChatNew() {
             <>
               <header className="cx-chat-head">
                 <div className="cx-chat-who">
-                  <b>{activeConversation?.otherUserName || '聊天记录'}</b>
-                  {activeConversation?.itemTitle && <span title={activeConversation.itemTitle}>{activeConversation.itemTitle}</span>}
+                  <b>{convName(activeConversation)}</b>
+                  {activeConversation.itemTitle && <span title={activeConversation.itemTitle}>{activeConversation.itemTitle}</span>}
                 </div>
-                <button
-                  type="button"
-                  onClick={handleBlacklistCustomer}
-                  disabled={blacklisting}
-                  className={cn('cx-btn is-ghost', !isOfficiallyBlocked && 'is-danger')}
+                <a
+                  className="cx-btn"
+                  href={`https://www.goofish.com/personal?userId=${activeConversation.otherUserId}`}
+                  target="_blank"
+                  rel="noreferrer"
                 >
-                  {blacklisting ? <Loader2 className="animate-spin" /> : <Ban />}
-                  {isOfficiallyBlocked ? '解除黑名单' : '加入黑名单'}
-                </button>
+                  <Store />闲鱼号
+                </a>
+                <div className="cx-menu-wrap" ref={menuRef}>
+                  <button
+                    type="button"
+                    className="cx-icon-btn is-lg"
+                    title="更多"
+                    aria-label="更多"
+                    aria-haspopup="menu"
+                    aria-expanded={menuOpen}
+                    onClick={() => setMenuOpen((open) => !open)}
+                  >
+                    {blacklisting ? <Loader2 className="animate-spin" /> : <MoreHorizontal />}
+                  </button>
+                  {menuOpen && (
+                    <div className="cx-menu" role="menu">
+                      <button type="button" role="menuitem" disabled={blacklisting} onClick={() => { setMenuOpen(false); void handleBlacklistCustomer() }}>
+                        <Ban />{isOfficiallyBlocked ? '解除黑名单' : '加入黑名单'}
+                      </button>
+                    </div>
+                  )}
+                </div>
               </header>
 
               <div
@@ -1461,7 +1437,6 @@ export function ChatNew() {
                         // 隔了五分钟以上才显示一次时间；同一个人连着发的只在第一条带头像
                         const showTime = !prev || Math.abs(toTimestampMs(msg.time) - toTimestampMs(prev.time)) > 5 * 60_000
                         const isFirst = showTime || !prev || prev.isSelf !== msg.isSelf || prev.type === 'system'
-                        const isImage = msg.type === 'image' && msg.images.length > 0
                         return (
                           <Fragment key={msg.messageId || idx}>
                             {showTime && <div className="cx-time">{formatTime(msg.time)}</div>}
@@ -1471,12 +1446,7 @@ export function ChatNew() {
                               <div className={cn('cx-msg', msg.isSelf ? 'is-self' : 'is-other', isFirst && 'is-first')}>
                                 {!msg.isSelf && (
                                   <span className="cx-msg-avatar">
-                                    {isFirst && (
-                                      <Avatar
-                                        src={activeConversation?.otherUserAvatar}
-                                        name={activeConversation?.otherUserName || msg.senderName || '?'}
-                                      />
-                                    )}
+                                    {isFirst && <Avatar src={activeConversation.otherUserAvatar} name={convName(activeConversation)} />}
                                   </span>
                                 )}
                                 {canRecallMessage(msg) && (
@@ -1494,21 +1464,20 @@ export function ChatNew() {
                                     type="button"
                                     title={msg.failReason || '发送失败'}
                                     aria-label="发送失败"
-                                    onClick={() => addToast({ message: msg.failReason || '发送失败', type: 'error' })}
+                                    onClick={() => showError(msg.failReason || '发送失败')}
                                     className="cx-failed"
                                   >
                                     <AlertCircle />
                                   </button>
                                 )}
-                                <div className={cn('cx-bubble', isImage && 'is-image')} title={formatTime(msg.time)}>
-                                  {isImage ? (
-                                    msg.images.map((url, i) => (
-                                      <img key={i} src={url} alt="图片消息" onLoad={keepAtBottom} onClick={() => setPreviewImage(url)} />
-                                    ))
-                                  ) : (
-                                    msg.text
-                                  )}
-                                </div>
+                                <MessageBody
+                                  message={msg}
+                                  emojis={emojiMap}
+                                  timeText={formatTime(msg.time)}
+                                  onImageLoad={keepAtBottom}
+                                  onPreview={setPreviewImage}
+                                  onOpenFile={handleOpenFile}
+                                />
                               </div>
                             )}
                           </Fragment>
@@ -1521,13 +1490,6 @@ export function ChatNew() {
 
               <div className="cx-composer-wrap">
                 <div className="cx-composer">
-                  <input
-                    ref={imageInputRef}
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={handleImageSelected}
-                  />
                   {pendingImage && (
                     <div className="cx-pending">
                       <img
@@ -1540,34 +1502,38 @@ export function ChatNew() {
                       </button>
                     </div>
                   )}
+                  <textarea
+                    ref={inputRef}
+                    value={inputText}
+                    onChange={(e) => setInputText(e.target.value)}
+                    onPaste={handlePasteImage}
+                    onKeyDown={(e) => {
+                      // Enter 发送；Shift+Enter / Ctrl+Enter 在输入框内换行
+                      // 中文输入法选词阶段的回车（compositionend 前）不触发发送
+                      const isComposing = e.nativeEvent.isComposing || (e as any).keyCode === 229
+                      if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !isComposing) {
+                        e.preventDefault()
+                        handleSendMessage()
+                      }
+                    }}
+                    placeholder="输入消息"
+                    aria-label="输入消息"
+                    disabled={sending}
+                    rows={1}
+                  />
                   <div className="cx-composer-row">
-                    <button
-                      type="button"
-                      onClick={handlePickImage}
+                    <ComposerTools
+                      accountId={activeAccountId}
+                      cid={activeCid}
                       disabled={sending}
-                      title="发送图片"
-                      aria-label="发送图片"
-                      className="cx-icon-btn is-lg"
-                    >
-                      <ImagePlus />
-                    </button>
-                    <textarea
-                      value={inputText}
-                      onChange={(e) => setInputText(e.target.value)}
-                      onPaste={handlePasteImage}
-                      onKeyDown={(e) => {
-                        // Enter 发送；Shift+Enter / Ctrl+Enter 在输入框内换行
-                        // 中文输入法选词阶段的回车（compositionend 前）不触发发送
-                        const isComposing = e.nativeEvent.isComposing || (e as any).keyCode === 229
-                        if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !isComposing) {
-                          e.preventDefault()
-                          handleSendMessage()
-                        }
-                      }}
-                      placeholder="输入消息"
-                      aria-label="输入消息"
-                      disabled={sending}
-                      rows={1}
+                      emojis={emojis}
+                      onEmoji={insertEmoji}
+                      onImage={(file) => { void sendImageFile(file) }}
+                      onScreenshot={showPendingImage}
+                      onItem={(item) => sendCard((to) => sendItem(activeAccountId, to, item))}
+                      onLocation={(place) => sendCard((to) => sendLocation(activeAccountId, to, place))}
+                      onFile={(file) => sendCard((to) => sendFile(activeAccountId, to, file))}
+                      onError={showError}
                     />
                     <button
                       type="button"
@@ -1586,46 +1552,45 @@ export function ChatNew() {
           )}
         </section>
 
-        {/* 右栏：客户订单 + 快捷短语，选中会话后才出现 */}
-        {activeCid && (
-          <aside className="cx-tools" aria-label="订单和短语">
-            <CustomerOrdersPanel
-              orders={customerOrders}
-              loading={loadingOrders}
-              deliveringOrderNo={deliveringOrderNo}
-              confirmingOrderNo={confirmingOrderNo}
-              cancellingOrderNo={cancellingOrderNo}
-              loadingOrderDetail={loadingOrderDetail}
-              onSync={handleSyncOrders}
-              onViewDetail={handleViewOrderDetail}
-              onCancel={handleCancelOrder}
-              onNoLogistics={handleNoLogisticsDelivery}
-              onDeliver={handleDeliverOrder}
-            />
-            <QuickPhrasesPanel
-              phrases={quickPhrases}
-              sending={sending}
-              editingPhraseId={editingPhraseId}
-              phraseTitle={phraseTitle}
-              phraseContent={phraseContent}
-              savingPhrase={savingPhrase}
-              onSend={(content) => sendMessageText(content)}
-              onEdit={(phrase) => { setEditingPhraseId(phrase.id); setPhraseTitle(phrase.title); setPhraseContent(phrase.content) }}
-              onDelete={handleDeletePhrase}
-              onReset={resetPhraseForm}
-              onTitleChange={setPhraseTitle}
-              onContentChange={setPhraseContent}
-              onSave={handleSavePhrase}
-            />
+        {/* 右栏：买家信息（买家、宝贝、订单）和快捷回复，选中会话后才出现 */}
+        {activeConversation && (
+          <aside className="cx-tools" aria-label="买家信息">
+            <div className="cx-line-tabs is-main" role="tablist">
+              {([['buyer', '买家信息'], ['phrases', '快捷回复']] as const).map(([key, label]) => (
+                <button key={key} type="button" role="tab" aria-selected={toolTab === key} className={cn(toolTab === key && 'is-active')} onClick={() => setToolTab(key)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            {toolTab === 'buyer' ? (
+              <BuyerPanel
+                accountId={activeAccountId}
+                conv={activeConversation}
+                orderSignal={orderSignal}
+                confirm={requestConfirm}
+                onRemark={(cid, buyerRemark) => setConversations((prev) => prev.map((c) => (c.cid === cid ? { ...c, buyerRemark } : c)))}
+              />
+            ) : (
+              <QuickPhrasesPanel
+                phrases={quickPhrases}
+                sending={sending}
+                editingPhraseId={editingPhraseId}
+                phraseTitle={phraseTitle}
+                phraseContent={phraseContent}
+                savingPhrase={savingPhrase}
+                onSend={(content) => sendMessageText(content)}
+                onEdit={(phrase) => { setEditingPhraseId(phrase.id); setPhraseTitle(phrase.title); setPhraseContent(phrase.content) }}
+                onDelete={handleDeletePhrase}
+                onReset={resetPhraseForm}
+                onTitleChange={setPhraseTitle}
+                onContentChange={setPhraseContent}
+                onSave={handleSavePhrase}
+              />
+            )}
           </aside>
         )}
       </div>
 
-      <OrderDetailModal
-        order={orderDetail}
-        fallbackBuyerNick={activeConversation?.otherUserName}
-        onClose={() => setOrderDetail(null)}
-      />
       {/* 图片预览弹窗 */}
       {previewImage && (
         <div

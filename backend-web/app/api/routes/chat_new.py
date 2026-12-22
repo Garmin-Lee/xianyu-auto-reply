@@ -28,6 +28,7 @@ from app.services.account_service import AccountService
 from app.services.chat_new import get_im_session_manager
 from app.services.chat_new.avatar_service import get_owner_user_info, get_user_info, AVATAR_CACHE_PREFIX, AVATAR_CACHE_TTL
 from app.services.chat_new.official_blacklist_service import official_blacklist_request
+from app.services.chat_new.rich_content import parse_rich_content
 from common.db.redis_client import get_redis_client
 from common.models import User, XYAccount
 from common.schemas.common import ApiResponse
@@ -719,7 +720,18 @@ def _parse_conversation(conv: dict, myid: str) -> dict | None:
         else:
             other_user_name = ""
 
+        # 订单状态标签（等待买家付款、等待买家收货、交易成功……）
+        user_ext = conv.get("userExtension")
+        tag_source = user_ext if isinstance(user_ext, dict) and user_ext.get("redReminder") else last_ext
+        ext = ext if isinstance(ext, dict) else {}
+        item_pic = str(ext.get("itemMainPic") or "")
+
         return {
+            "itemId": str(ext.get("itemId") or ""),
+            "itemPic": item_pic.replace("http://", "https://", 1),
+            "buyerRemark": str(ext.get("extUserRemark") or ""),
+            "orderTag": str(tag_source.get("redReminder") or "") if isinstance(tag_source, dict) else "",
+            "orderTagStyle": str(tag_source.get("redReminderStyle") or "") if isinstance(tag_source, dict) else "",
             "cid": cid,
             "rawCid": raw_cid,
             "otherUserId": other_user_id,
@@ -777,8 +789,11 @@ def _parse_message(model: dict, myid: str) -> dict | None:
         msg_type = "text"
         msg_text = ""
         msg_images = []
+        rich = parse_rich_content(load_content_json(custom_data), extension) if custom_data else None
 
-        if custom_data:
+        if rich:
+            msg_type, msg_text = rich["type"], rich["text"]
+        elif custom_data:
             # 文本/图片/语音等通用内容解析统一走公共模块（HTTP 历史消息载荷为 base64）；
             # 卡片(card)与 summary 降级为本 HTTP 接口特有。这里用 load_content_json 只做解码
             # （不套 looks_like_content 内容白名单），保证纯 {title/template} 卡片（不带
@@ -821,6 +836,7 @@ def _parse_message(model: dict, myid: str) -> dict | None:
             "type": msg_type,
             "text": msg_text,
             "images": msg_images,
+            "card": rich["card"] if rich else None,
             "time": msg_time,
         }
     except Exception as e:

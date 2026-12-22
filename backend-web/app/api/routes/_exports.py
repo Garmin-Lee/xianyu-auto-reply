@@ -34,6 +34,7 @@ from . import (
     chat_new_image,
     chat_quick_phrase,
     chat_customer_order,
+    chat_workbench,
     payment,
     popup_announcements,
     confirm_receipt_messages,
@@ -234,6 +235,7 @@ api_router.include_router(chat_new_ws.router, tags=["在线聊天(新)WebSocket"
 api_router.include_router(chat_new_image.router, tags=["在线聊天(新)图片发送"])  # 已定义prefix="/chat-new"
 api_router.include_router(chat_quick_phrase.router, tags=["在线聊天(新)快捷短语"])  # 已定义prefix="/chat-new"
 api_router.include_router(chat_customer_order.router, tags=["在线聊天(新)客户订单"])  # 已定义prefix="/chat-new"
+api_router.include_router(chat_workbench.router, tags=["在线聊天(新)工作台"])  # 已定义prefix="/chat-new/workbench"
 # 版本检测（公开接口，无需登录即可查询版本信息）
 api_router.include_router(version.router, tags=["版本检测"])  # 已定义prefix="/version"
 

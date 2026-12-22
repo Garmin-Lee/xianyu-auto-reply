@@ -54,6 +54,24 @@ export interface Conversation {
   lastMessageSummary: string
   lastMessageTime: number
   unreadCount: number
+  itemId?: string
+  itemPic?: string
+  buyerRemark?: string
+  /** 订单状态标签，如「等待买家收货」；样式 1 进行中，10 成功，11 关闭 */
+  orderTag?: string
+  orderTagStyle?: string
+}
+
+/** 消息里的卡片：订单状态、宝贝、位置、文件 */
+export interface ChatCard {
+  kind: 'order' | 'item' | 'location' | 'file'
+  title: string
+  desc?: string
+  button?: string
+  image?: string
+  url?: string
+  fileKey?: string
+  fileSize?: number
 }
 
 /** 聊天消息 */
@@ -65,6 +83,7 @@ export interface ChatMessage {
   type: 'text' | 'image' | 'system' | 'card'
   text: string
   images: string[]
+  card?: ChatCard | null
   time: number
   /** 发送是否失败（仅本地发送的消息可能为 true） */
   failed?: boolean
@@ -103,11 +122,6 @@ export const getConnectedChatAccountIds = async (): Promise<string[]> => {
 /** 连接指定账号的IM */
 export const connectAccount = (accountId: string) => {
   return post<{ success: boolean; message: string }>(`${PREFIX}/connect/${accountId}`)
-}
-
-/** 断开指定账号的IM */
-export const disconnectAccount = (accountId: string) => {
-  return post<{ success: boolean; message: string }>(`${PREFIX}/disconnect/${accountId}`)
 }
 
 /** 获取会话列表 */
@@ -291,6 +305,8 @@ export interface WsPushMessage {
   event: 'new_message' | 'connected' | 'pong'
   cid?: string
   account_id?: string
+  orderTag?: string
+  orderTagStyle?: string
   message?: ChatMessage
 }
 

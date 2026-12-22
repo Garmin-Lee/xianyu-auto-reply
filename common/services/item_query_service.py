@@ -15,6 +15,7 @@ from common.models.default_reply import DefaultReply
 from common.models.xy_account import XYAccount
 from common.models.xy_catalog_item import XYCatalogItem
 from common.services.card_matcher import CardMatcher
+from common.services.item_sale_state import on_sale_condition
 
 
 class ItemQueryService:
@@ -28,7 +29,7 @@ class ItemQueryService:
     def _conditions(owner_id, account_id, keyword, is_polished,
                     is_multi_spec, multi_quantity_delivery) -> list:
         """构建原有筛选条件；参数为用户、账号、关键词和状态，返回 SQL 表达式列表。"""
-        conditions = []
+        conditions = [on_sale_condition()]
         if owner_id is not None:
             conditions.append(XYCatalogItem.owner_id == owner_id)
         if account_id:

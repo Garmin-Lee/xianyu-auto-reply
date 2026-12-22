@@ -20,6 +20,7 @@ from common.db.retry import with_db_retry
 from common.models.card_item_relation import CardItemRelation
 from common.models.xy_catalog_item import XYCatalogItem
 from common.services.card_access import CardAccess
+from common.services.item_sale_state import on_sale_condition
 from common.db.query_conditions import not_deleted
 
 
@@ -38,7 +39,7 @@ class SelectableItemService:
     @staticmethod
     def _conditions(owner_id: Optional[int], search: str) -> list:
         """构建分页与全选共用筛选；参数为用户和关键词，返回 SQL 条件列表。"""
-        conditions = []
+        conditions = [on_sale_condition()]
         if owner_id is not None:
             conditions.append(XYCatalogItem.owner_id == owner_id)
         keyword = search.strip()

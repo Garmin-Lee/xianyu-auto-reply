@@ -27,6 +27,10 @@ const EMPTY_LOCATION_REPLY: LocationContactReplyValue = {
 }
 
 
+// 打开商品页自动同步的间隔
+const AUTO_SYNC_KEY = 'xy-items-auto-sync'
+const AUTO_SYNC_GAP_MS = 5 * 60_000
+
 export function Items() {
   const { addToast } = useUIStore()
   const { isAuthenticated, token, _hasHydrated } = useAuthStore()
@@ -300,6 +304,20 @@ export function Items() {
     if (!_hasHydrated || !isAuthenticated || !token) return
     loadItems(1, pagination.pageSize, filters)
   }, [_hasHydrated, isAuthenticated, token, selectedAccount])
+
+  // 打开页面时在后台同步一次在卖商品（下架、删除、改价都会更新），五分钟内同步过就不再拉
+  const loadItemsRef = useRef(loadItems)
+  loadItemsRef.current = loadItems
+  useEffect(() => {
+    if (!_hasHydrated || !isAuthenticated || !token) return
+    if (Date.now() - Number(sessionStorage.getItem(AUTO_SYNC_KEY) || 0) < AUTO_SYNC_GAP_MS) return
+    sessionStorage.setItem(AUTO_SYNC_KEY, String(Date.now()))
+    let cancelled = false
+    fetchAllItemsFromAccessibleAccounts()
+      .then((result) => { if (!cancelled && result.success) void loadItemsRef.current() })
+      .catch(() => sessionStorage.removeItem(AUTO_SYNC_KEY))
+    return () => { cancelled = true }
+  }, [_hasHydrated, isAuthenticated, token])
 
   // 搜索关键词变更时自动触发查询（已改为手动点击查询按钮）
   // useEffect(() => {
