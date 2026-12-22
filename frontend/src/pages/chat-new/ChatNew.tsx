@@ -964,6 +964,8 @@ export function ChatNew() {
 
     const text = rawText.trim()
     setSending(true)
+    // 先清空：发送期间输入框仍可打字，等结果回来再清会清掉新打的字
+    if (clearInput) setInputText('')
     try {
       const res = await sendTextMessage(activeAccountId, activeCid, conv.otherUserId, text)
       // 无论成功失败，都把这条消息展示在聊天记录中；
@@ -980,7 +982,6 @@ export function ChatNew() {
         failed: !res.success,
         failReason: res.success ? undefined : (res.message || '发送失败'),
       }
-      if (clearInput) setInputText('')
       setMessages((prev) => appendMsg(prev, sentMsg))
       if (res.success) {
         // 成功才更新会话列表摘要
@@ -1009,7 +1010,6 @@ export function ChatNew() {
         failed: true,
         failReason,
       }
-      if (clearInput) setInputText('')
       setMessages((prev) => appendMsg(prev, sentMsg))
       addToast({ message: failReason, type: 'error' })
     } finally {
@@ -1579,7 +1579,6 @@ export function ChatNew() {
                     }}
                     placeholder="输入消息"
                     aria-label="输入消息"
-                    disabled={sending}
                     rows={1}
                   />
                   <div className="cx-composer-row">
@@ -1598,7 +1597,9 @@ export function ChatNew() {
                     />
                     <button
                       type="button"
-                      onClick={handleSendMessage}
+                      // 点发送不抢走输入框的焦点
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => { inputRef.current?.focus(); void handleSendMessage() }}
                       disabled={sending || (!inputText.trim() && !pendingImage)}
                       title="发送"
                       aria-label="发送"

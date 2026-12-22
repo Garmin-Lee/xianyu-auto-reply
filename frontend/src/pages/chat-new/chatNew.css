@@ -215,7 +215,8 @@ button.cx-btn:disabled { cursor: not-allowed; }
 .cx-msg-avatar { flex: none; width: 32px; }
 .cx-msg-avatar .cx-avatar { width: 32px; height: 32px; font-size: 13px; }
 .cx-bubble { min-width: 0; font-size: 15px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
-.cx-msg.is-other .cx-bubble { padding: 4px 0; }
+.cx-msg.is-other .cx-bubble { padding: 8px 14px; border-radius: 16px; background: color-mix(in srgb, var(--shell-ink) 6%, transparent); }
+.cx-msg.is-other.is-first .cx-bubble { border-top-left-radius: 4px; }
 .cx-msg.is-self .cx-bubble { padding: 8px 14px; border-radius: 16px; background: var(--cx-accent); color: var(--cx-on-accent); }
 .cx-msg.is-self.is-first .cx-bubble { border-top-right-radius: 4px; }
 .cx-msg.is-self .cx-bubble a { color: inherit; }
