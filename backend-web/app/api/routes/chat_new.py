@@ -74,6 +74,10 @@ def _is_valid_nick(name: str) -> bool:
 
 router = APIRouter(prefix="/chat-new")
 
+# 闲鱼一页取多少个会话、一次请求最多翻几页
+CONVERSATION_PAGE_SIZE = 20
+CONVERSATION_MAX_PAGES = 8
+
 
 @router.get("/accounts")
 async def list_accounts(
@@ -247,16 +251,18 @@ async def disconnect_account(
 async def get_conversations(
     account_id: str,
     cursor: int = None,
-    limit: int = 20,
+    limit: int = 50,
     current_user: User = Depends(get_current_active_user),
 ):
     """
     获取指定账号的会话列表
 
+    闲鱼返回的一页里混着工作台通知，去掉后可能只剩几个买家，所以接着往后翻，直到凑够 limit 个
+
     Args:
         account_id: 账号ID
         cursor: 分页游标（首页不传，翻页传nextCursor）
-        limit: 每页数量，默认20
+        limit: 至少返回多少个买家会话，默认50
     """
     try:
         manager = get_im_session_manager()
@@ -264,32 +270,44 @@ async def get_conversations(
         if not client or not client.is_connected:
             return ApiResponse(success=False, message="账号未连接，请先连接")
 
-        body = await client.get_conversations(
-            start_timestamp=cursor, limit=limit
-        )
-
-        # 检测IM错误响应（流控或其他服务端错误）
-        if isinstance(body, dict) and "reason" in body:
-            reason = body.get("reason", "")
-            err_code = body.get("code", "")
-            logger.warning(
-                f"【{account_id}】IM会话列表返回错误, "
-                f"code={err_code}, reason={reason}"
-            )
-            # 流控错误给前端提示
-            if err_code == "400600001":
-                return ApiResponse(success=False, message="请求过于频繁，请稍后再试")
-            return ApiResponse(success=False, message=f"IM服务异常: {reason or err_code}")
-
-        # 解析会话列表
         conversations = []
-        user_convs = body.get("userConvs", [])
-        for item in user_convs:
-            # 实际会话数据嵌套在 singleChatUserConversation 中
-            conv = item.get("singleChatUserConversation", item) if isinstance(item, dict) else item
-            conv_info = _parse_conversation(conv, client.myid)
-            if conv_info:
-                conversations.append(conv_info)
+        seen_cids = set()
+        has_more, next_cursor = True, cursor
+        for page in range(CONVERSATION_MAX_PAGES):
+            if page:
+                await asyncio.sleep(0.2)  # 连着翻页太快会被闲鱼限流
+            body = await client.get_conversations(
+                start_timestamp=next_cursor, limit=CONVERSATION_PAGE_SIZE
+            )
+
+            # 检测IM错误响应（流控或其他服务端错误）
+            if isinstance(body, dict) and "reason" in body:
+                reason = body.get("reason", "")
+                err_code = body.get("code", "")
+                logger.warning(
+                    f"【{account_id}】IM会话列表返回错误, "
+                    f"code={err_code}, reason={reason}"
+                )
+                if conversations:
+                    break  # 前面几页已经拿到，先显示，剩下的点「加载更多」再取
+                # 流控错误给前端提示
+                if err_code == "400600001":
+                    return ApiResponse(success=False, message="请求过于频繁，请稍后再试")
+                return ApiResponse(success=False, message=f"IM服务异常: {reason or err_code}")
+
+            for item in body.get("userConvs", []):
+                # 实际会话数据嵌套在 singleChatUserConversation 中
+                conv = item.get("singleChatUserConversation", item) if isinstance(item, dict) else item
+                conv_info = _parse_conversation(conv, client.myid)
+                if conv_info and conv_info["cid"] not in seen_cids:
+                    seen_cids.add(conv_info["cid"])
+                    conversations.append(conv_info)
+
+            last_cursor, next_cursor = next_cursor, body.get("nextCursor")
+            has_more = bool(body.get("hasMore")) and next_cursor is not None and next_cursor != last_cursor
+            if not has_more or len(conversations) >= limit:
+                break
+        logger.info(f"【{account_id}】会话列表: 取到 {len(conversations)} 个买家会话, 翻了 {page + 1} 页")
 
         # 从 Redis 批量读取所有会话的缓存，按优先级确定昵称并回写更优数据
         try:
@@ -352,8 +370,8 @@ async def get_conversations(
             success=True,
             data={
                 "conversations": conversations,
-                "hasMore": body.get("hasMore", False),
-                "nextCursor": body.get("nextCursor", None),
+                "hasMore": has_more,
+                "nextCursor": next_cursor,
             },
         )
 

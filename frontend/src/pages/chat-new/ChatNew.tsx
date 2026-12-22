@@ -298,7 +298,7 @@ export function ChatNew() {
   const completeNewConversation = useCallback((accountId: string) => {
     window.clearTimeout(newConvTimersRef.current[accountId])
     newConvTimersRef.current[accountId] = window.setTimeout(() => {
-      getConversations(accountId).then((page) => {
+      getConversations(accountId, undefined, 20).then((page) => {
         const cache = convsCacheRef.current[accountId]
         if (!cache) return
         cache.convs = mergeConversations(page.conversations, cache.convs)

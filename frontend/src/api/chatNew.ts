@@ -133,7 +133,7 @@ export const connectAccount = (accountId: string) => {
 export const getConversations = async (
   accountId: string,
   cursor?: number,
-  limit: number = 20,
+  limit: number = 50,
 ): Promise<{ conversations: Conversation[]; hasMore: boolean; nextCursor: number | null }> => {
   const params = new URLSearchParams()
   if (cursor !== undefined && cursor !== null) params.append('cursor', String(cursor))
