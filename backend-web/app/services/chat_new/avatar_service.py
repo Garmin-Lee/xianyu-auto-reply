@@ -25,6 +25,12 @@ from common.utils.xianyu_utils import generate_sign, trans_cookies
 
 # Redis缓存键前缀
 AVATAR_CACHE_PREFIX = "chat:buyer:"
+
+
+def avatar_cache_key(account_id: str, cid: str) -> str:
+    """每个账号分开存：自己的两个账号互相聊天时，同一个会话里两边看到的对方不一样"""
+    return f"{AVATAR_CACHE_PREFIX}{account_id}:{cid}"
+
 # 缓存过期时间（24小时）
 AVATAR_CACHE_TTL = 86400
 
@@ -57,7 +63,7 @@ async def get_user_info(
         {"avatar": "头像URL", "nick": "昵称"} 或 None
     """
     # 1. 检查 Redis 缓存
-    cache_key = f"{AVATAR_CACHE_PREFIX}{cid}"
+    cache_key = avatar_cache_key(account_id, cid)
     try:
         redis = await get_redis_client()
         cached = await redis.get(cache_key)
