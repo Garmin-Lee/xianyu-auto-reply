@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime, time
 
 from loguru import logger
 
@@ -18,6 +19,16 @@ from app.services.scheduled_task_service import (
     TASK_CODE_REDELIVERY,
     ScheduledTaskService,
 )
+from common.utils.time_utils import get_beijing_now_naive
+
+# 每天自动擦亮的时间段（北京时间）：16:00 开始，失败的商品在结束前每轮重试，过点不再请求
+POLISH_WINDOW_START = time(16, 0)
+POLISH_WINDOW_END = time(16, 10)
+
+
+def in_polish_window(now: datetime) -> bool:
+    """当前北京时间是否在每天的自动擦亮时间段内"""
+    return POLISH_WINDOW_START <= now.time() < POLISH_WINDOW_END
 
 
 class SchedulerOrderLoops:
@@ -106,7 +117,7 @@ class SchedulerOrderLoops:
             interval = config.get("interval_seconds", 60)
             enabled = config.get("enabled", True)
             
-            if enabled:
+            if enabled and in_polish_window(get_beijing_now_naive()):
                 try:
                     await self._polish_task.execute()
                 except asyncio.CancelledError:
