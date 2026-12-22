@@ -20,9 +20,13 @@ fork 自 [zhinianboke/xianyu-auto-reply](https://github.com/zhinianboke/xianyu-a
 
 ![订单管理](docs/screenshots/orders.jpg)
 
+**通知中心**
+
+![通知中心](docs/screenshots/notices.jpg)
+
 **手机版**
 
-<img src="docs/screenshots/mobile-chat.jpg" width="280" alt="手机版会话列表"> <img src="docs/screenshots/mobile-buyer.jpg" width="280" alt="手机版买家信息">
+<img src="docs/screenshots/mobile-chat.jpg" width="280" alt="手机版聊天"> <img src="docs/screenshots/mobile-buyer.jpg" width="280" alt="手机版买家信息">
 
 ## 和上游的区别
 
@@ -135,6 +139,8 @@ bash build.sh rebuild
 git pull --ff-only
 bash build.sh rebuild
 ```
+
+每个版本更新了什么，见 [Releases](https://github.com/Garmin-Lee/xianyu-auto-reply/releases)。
 
 > 不要用仓库里的 `deploy.sh`、`deploy_remote.sh` 和 `update.sh`，它们会拉取上游的镜像，装上的是上游版本。
 
