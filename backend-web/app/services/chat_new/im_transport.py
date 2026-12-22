@@ -14,6 +14,7 @@ from typing import Any
 import aiohttp
 from loguru import logger
 
+from common.services.im_sync import SyncAligner, needs_align
 from common.utils.xianyu_utils import generate_mid
 
 REQUEST_TIMEOUT = 20
@@ -65,6 +66,7 @@ class ImTransportMixin:
             },
         }
 
+        self._aligner = SyncAligner(self.account_id, self._pull_request)
         reg_code = 0
         try:
             reg_response = await self._send_and_wait(reg_mid, reg_msg, timeout=5)
@@ -80,7 +82,10 @@ class ImTransportMixin:
         if reg_code == TOKEN_REJECTED_CODE:
             raise ImRequestRejected("登录令牌已被闲鱼作废", reg_code)
 
-        # 发送 ackDiff
+        # 注册后闲鱼会先发一个「请对齐进度」的通知，收到时已经在 _handle_message 里对齐；没收到才自己确认一次
+        await asyncio.sleep(1)
+        if self._aligner.aligned:
+            return
         current_time = int(time.time() * 1000)
         ack_mid = generate_mid()
         ack_msg = {
@@ -100,9 +105,6 @@ class ImTransportMixin:
             ],
         }
         await self._send_raw(ack_msg)
-
-        # 等待同步完成
-        await asyncio.sleep(1)
 
     async def _send_raw(self, msg: dict):
         """直接发送消息（不等待响应）"""
@@ -320,6 +322,9 @@ class ImTransportMixin:
                     )
             return
 
+        if needs_align(message):
+            self._align_push()
+
         # 非请求响应 —— 服务器主动推送的消息，解密并记录日志
         await self._handle_push_message(message)
 
@@ -361,6 +366,13 @@ class ImTransportMixin:
                 await cb(parsed)
             except Exception as cb_e:
                 logger.warning(f"【{self.account_id}】推送回调异常: {cb_e}")
+
+    def _align_push(self) -> None:
+        """在后台对齐推送进度；收消息的循环不能停下来等它"""
+        if self._aligner:
+            task = asyncio.create_task(self._aligner.align())
+            self._background.add(task)
+            task.add_done_callback(self._background.discard)
 
     async def _pull_request(self, lwp: str, body: list) -> dict:
         mid = generate_mid()

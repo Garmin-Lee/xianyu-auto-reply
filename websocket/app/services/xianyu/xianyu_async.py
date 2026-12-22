@@ -40,6 +40,7 @@ from common.utils.xianyu_official_accounts import (
 )
 from app.services.xianyu.connection_health import ConnectionHealth, TokenRejected
 from common.services.im_message_puller import ImMessagePuller
+from common.services.im_sync import SyncAligner, needs_align
 from app.services.xianyu.connection_manager import ConnectionManager, ConnectionState
 from app.services.xianyu.connection_errors import (
     is_network_connection_error, is_token_or_session_failure,
@@ -156,8 +157,11 @@ class XianyuAsync:
         self.health = ConnectionHealth(self)
         self.health_task = None
         # 闲鱼不推送聊天消息时，自己定时去拉
-        self.puller = ImMessagePuller(self.cookie_id, self.myid, self._handle_pulled_message)
+        self.puller = ImMessagePuller(
+            self.cookie_id, self.myid, self._handle_pulled_message, on_missed=self._align_push,
+        )
         self.pull_task = None
+        self.aligner = None  # 对齐推送进度，每条连接一个
         
         # Session
         self.session = None
@@ -623,6 +627,9 @@ class XianyuAsync:
         await ws.send(json.dumps(msg))
         # 令牌失效时闲鱼会拒绝注册，但连接和心跳都正常，必须看回执
         await self.health.wait_registered(ws, reg_mid)
+        self.aligner = SyncAligner(self.cookie_id, partial(self.health.request, ws))
+        # 注册后闲鱼会先发一个「请对齐进度」的通知，等它发完再确认，确认早了不算数
+        await asyncio.sleep(1)
         
         # 发送同步状态消息
         current_time = int(time.time() * 1000)
@@ -696,6 +703,10 @@ class XianyuAsync:
         
         logger.info(f"【{self.cookie_id}】任务重置完成，可以立即创建新的心跳任务")
     
+    def _align_push(self) -> None:
+        if self.aligner:
+            self._create_tracked_task(self.aligner.align())
+
     async def _handle_pulled_message(self, message: dict) -> None:
         """主动拉取到的消息，和推送走同一套处理；自己发的不用处理"""
         if self.ws and not self.puller.is_own(message):
@@ -715,6 +726,8 @@ class XianyuAsync:
 
     def _handle_incoming_frame(self, message_data: dict, websocket) -> None:
         """优先分派当前连接的回执，再处理心跳和聊天推送。"""
+        if needs_align(message_data):
+            self._align_push()
         matched = self._lwp_responses.dispatch(websocket, message_data)
         if matched and "body" not in message_data:
             return

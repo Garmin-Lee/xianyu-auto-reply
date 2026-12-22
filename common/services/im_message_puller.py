@@ -1,9 +1,8 @@
 """
 主动拉取漏推的聊天消息。
 
-有的账号连接、心跳、查会话都正常，闲鱼却不推送聊天和付款消息（只推「正在输入」）。
-这里定时查最新会话，把没推过来的消息还原成推送的格式，交给原来的流程处理：
-推送正常时每分钟核对一次；发现漏推就改成 10 秒一次，推送恢复后自动降回去。
+平时只靠闲鱼推送，这里隔一段时间核对一次最新会话，防止漏推。发现漏了就把消息还原成
+推送的格式，交给原来的流程处理，并通知调用方重新对齐推送；恢复推送之前核对得勤一点。
 """
 from __future__ import annotations
 
@@ -18,7 +17,7 @@ from loguru import logger
 
 from common.utils.xianyu_message_parser import extract_push_message_ids
 
-FAST_INTERVAL = 10  # 再快会被闲鱼限流，连聊天页的会话列表也打不开
+FAST_INTERVAL = 20  # 查会话列表太勤会被闲鱼限流，同一个账号的几条连接合在一起算
 SLOW_INTERVAL = 60
 MAX_BACKOFF = 120
 PUSH_GRACE_MS = 3000  # 推送正常时，刚发出的消息留给推送处理
@@ -67,11 +66,26 @@ def to_push_message(message: dict) -> dict:
 class ImMessagePuller:
     """每个账号一个；断线重连后继续用同一个，才能补上断线期间的消息"""
 
-    def __init__(self, account_id: str, my_id: str, deliver: Deliver) -> None:
+    def __init__(
+        self,
+        account_id: str,
+        my_id: str,
+        deliver: Deliver,
+        *,
+        slow_interval: int = SLOW_INTERVAL,
+        fast_interval: int = FAST_INTERVAL,
+        on_missed: Callable[[], None] | None = None,
+        on_page: Callable[[dict], None] | None = None,
+    ) -> None:
         self.account_id = account_id
         self._my_id = my_id
-        self.push_alive = False
+        self.push_alive = True  # 没发现漏推之前都当作推送正常
+        self.last_ok_at = 0.0  # 上次核对成功的时间
         self._deliver = deliver
+        self._slow_interval = slow_interval
+        self._fast_interval = fast_interval
+        self._on_missed = on_missed
+        self._on_page = on_page
         self._start_ms = int(time.time() * 1000)
         self._marks: dict[str, int] = {}  # 每个会话处理到什么时间
         self._seen: OrderedDict[str, None] = OrderedDict()
@@ -94,11 +108,11 @@ class ImMessagePuller:
         return any(i in self._pulled for i in extract_push_message_ids(message))
 
     async def run(self, request: Request, is_open: Callable[[], bool]) -> None:
-        self.push_alive = False
+        self.push_alive = True
         failures = 0
         while is_open():
-            interval = SLOW_INTERVAL if self.push_alive else FAST_INTERVAL
-            await asyncio.sleep(min(interval * 2 ** failures, MAX_BACKOFF))
+            interval = self._slow_interval if self.push_alive else self._fast_interval
+            await asyncio.sleep(max(interval, min(interval * 2 ** failures, MAX_BACKOFF)))
             if not is_open():
                 return
             try:
@@ -111,6 +125,9 @@ class ImMessagePuller:
     async def poll(self, request: Request) -> int:
         """查一次最新会话，处理没推过来的消息，返回处理了几条"""
         body = await self._query(request, "/r/Conversation/listNewestPagination", [MAX_CURSOR, CONVERSATION_LIMIT])
+        self.last_ok_at = time.time()
+        if self._on_page:
+            self._on_page(body)
         now_ms = int(time.time() * 1000)
         floor = max(self._start_ms, now_ms - MAX_AGE_MS)
         missed: list[dict] = []
@@ -128,9 +145,12 @@ class ImMessagePuller:
             self._marks[cid] = created_at
 
         # 自己发的消息不会推回发送它的那条连接，不能算漏推
-        if self.push_alive and not all(self.is_own(m) for m in missed):
+        if not all(self.is_own(m) for m in missed):
+            if self.push_alive:
+                logger.warning(f"【{self.account_id}】闲鱼没有推送新消息，重新对齐推送，恢复前每{self._fast_interval}秒核对一次")
             self.push_alive = False
-            logger.warning(f"【{self.account_id}】闲鱼没有推送新消息，改为每{FAST_INTERVAL}秒主动拉取")
+            if self._on_missed:
+                self._on_missed()
         for message in sorted(missed, key=lambda m: m["1"]["5"]):
             ids = extract_push_message_ids(message)
             self._remember(self._seen, ids)

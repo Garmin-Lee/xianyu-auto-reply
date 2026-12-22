@@ -4,7 +4,7 @@
 闲鱼的聊天连接要用 Token 注册。Token 过期或被别处登录顶掉后，连接和心跳都还正常，
 但收不到任何消息，表现为「显示在线、却不自动发货」。处理办法：
 1. 注册时看闲鱼的回执，不接受就作废这个 Token、换新的重连
-2. 连上以后每分钟真的查一次会话，查不通就重连，不只看心跳
+2. 连上以后每分钟确认一次查询能通，查不通就重连，不只看心跳
 """
 from __future__ import annotations
 
@@ -86,14 +86,16 @@ class ConnectionHealth:
         """连接期间定时体检，连续两次不通过就关掉连接，由主循环重连"""
         while True:
             await asyncio.sleep(CHECK_INTERVAL)
-            result = await self.check(ws)
+            # 核对漏推时刚查成功过，说明连接是通的，不用再查一遍
+            recently_ok = time.time() - self.xianyu.puller.last_ok_at < CHECK_INTERVAL * 1.5
+            result = OK if recently_ok else await self.check(ws)
             if result != OK:
                 await asyncio.sleep(RECHECK_DELAY)
                 result = await self.check(ws)
             if result == OK:
                 self.rejections = 0
                 self.last_ok_at = time.time()
-                logger.info(f"【{self.xianyu.cookie_id}】体检通过，{'推送正常' if self.xianyu.puller.push_alive else '暂无推送，正在主动拉取消息'}")
+                logger.info(f"【{self.xianyu.cookie_id}】体检通过，{'推送正常' if self.xianyu.puller.push_alive else '闲鱼没有推送，正在主动核对消息'}")
                 continue
             if self.xianyu.connection_manager.is_ws_closed(ws):
                 return

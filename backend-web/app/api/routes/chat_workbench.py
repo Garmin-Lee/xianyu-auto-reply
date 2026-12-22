@@ -158,7 +158,11 @@ async def order_memo(order_no: str, req: TextRequest, account: XYAccount | None 
 
 @router.put("/{account_id}/{cid}/remark")
 async def buyer_remark(cid: str, req: TextRequest, account: XYAccount | None = Depends(owned_account)):
-    return await _respond(account, lambda a: workbench.set_buyer_remark(a, cid, req.text.strip()), "备注已保存")
+    async def action(acc: XYAccount):
+        await workbench.set_buyer_remark(acc, cid, req.text.strip())
+        get_im_session_manager().store(acc.account_id).set_remark(cid, req.text.strip())
+
+    return await _respond(account, action, "备注已保存")
 
 
 class AgreeRefundRequest(BaseModel):
@@ -189,7 +193,11 @@ async def _message(account: XYAccount | None, action) -> ApiResponse:
 @router.post("/{account_id}/{cid}/read")
 async def mark_read(cid: str, account: XYAccount | None = Depends(owned_account)):
     """手动标为已读，买家会看到「已读」"""
-    return await _send(account, lambda _a, client: client.mark_read(cid))
+    async def action(acc: XYAccount, client):
+        await client.mark_read(cid)
+        get_im_session_manager().store(acc.account_id).clear_unread(cid)
+
+    return await _send(account, action)
 
 
 # ==================== 发宝贝、位置、文件 ====================

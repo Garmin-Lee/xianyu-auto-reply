@@ -14,7 +14,6 @@
 from __future__ import annotations
 
 import asyncio
-import base64
 import json
 import time
 from urllib.parse import unquote
@@ -26,9 +25,11 @@ from pydantic import BaseModel
 from app.api.deps import get_current_active_user, get_db_session
 from app.services.account_service import AccountService
 from app.services.chat_new import get_im_session_manager
+from app.services.chat_new.conversation_parser import is_valid_nick
+from app.services.chat_new.conversation_store import ConversationListError
 from app.services.chat_new.avatar_service import get_user_info, avatar_cache_key, AVATAR_CACHE_TTL
 from app.services.chat_new.official_blacklist_service import official_blacklist_request
-from app.services.chat_new.rich_content import is_notice_session, parse_rich_content
+from app.services.chat_new.rich_content import parse_rich_content
 from common.db.redis_client import get_redis_client
 from common.models import User, XYAccount
 from common.schemas.common import ApiResponse
@@ -39,44 +40,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 
-# 无效昵称黑名单（系统生成的非真实用户昵称 / 系统消息摘要）
-_INVALID_NICK_SET = {
-    "交易消息", "系统消息", "卡片消息",
-    "我完成了评价", "对方完成了评价", "快给ta一个评价吧～",
-    "卖家已发货", "买家已付款", "买家已确认收货", "等待您发货",
-    "超时未付款，系统关闭了订单",
-}
-
-
-def _is_valid_nick(name: str) -> bool:
-    """
-    检查昵称是否有效（非空、非纯数字、非系统昵称）
-
-    过滤规则：
-    1. 空值或纯空白
-    2. 纯数字（可能是用户ID误当昵称）
-    3. 精确匹配系统消息摘要黑名单
-    4. 被方括号包裹的文本（如"[卡片消息]"去括号后匹配）
-    """
-    if not name or not name.strip():
-        return False
-    stripped = name.strip()
-    if stripped.isdigit():
-        return False
-    if stripped in _INVALID_NICK_SET:
-        return False
-    # 处理可能带方括号的系统消息摘要，如 "[我完成了评价]"
-    if stripped.startswith("[") and stripped.endswith("]"):
-        inner = stripped[1:-1]
-        if inner in _INVALID_NICK_SET:
-            return False
-    return True
-
 router = APIRouter(prefix="/chat-new")
-
-# 闲鱼一页取多少个会话、一次请求最多翻几页
-CONVERSATION_PAGE_SIZE = 20
-CONVERSATION_MAX_PAGES = 8
 
 
 @router.get("/accounts")
@@ -252,62 +216,41 @@ async def get_conversations(
     account_id: str,
     cursor: int = None,
     limit: int = 50,
+    refresh: bool = False,
     current_user: User = Depends(get_current_active_user),
 ):
     """
     获取指定账号的会话列表
 
-    闲鱼返回的一页里混着工作台通知，去掉后可能只剩几个买家，所以接着往后翻，直到凑够 limit 个
+    首页直接读后台存着的那一份，不查闲鱼；翻更早的会话时才去查。
 
     Args:
         account_id: 账号ID
         cursor: 分页游标（首页不传，翻页传nextCursor）
-        limit: 至少返回多少个买家会话，默认50
+        limit: 翻页时至少返回多少个买家会话，默认50
+        refresh: 手动刷新，先查一次最新的
     """
     try:
         manager = get_im_session_manager()
         client = manager.clients.get(account_id)
-        if not client or not client.is_connected:
-            return ApiResponse(success=False, message="账号未连接，请先连接")
+        connected = bool(client and client.is_connected)
+        store = manager.store(account_id)
 
-        conversations = []
-        seen_cids = set()
-        has_more, next_cursor = True, cursor
-        for page in range(CONVERSATION_MAX_PAGES):
-            if page:
-                await asyncio.sleep(0.2)  # 连着翻页太快会被闲鱼限流
-            body = await client.get_conversations(
-                start_timestamp=next_cursor, limit=CONVERSATION_PAGE_SIZE
-            )
-
-            # 检测IM错误响应（流控或其他服务端错误）
-            if isinstance(body, dict) and "reason" in body:
-                reason = body.get("reason", "")
-                err_code = body.get("code", "")
-                logger.warning(
-                    f"【{account_id}】IM会话列表返回错误, "
-                    f"code={err_code}, reason={reason}"
-                )
-                if conversations:
-                    break  # 前面几页已经拿到，先显示，剩下的点「加载更多」再取
-                # 流控错误给前端提示
-                if err_code == "400600001":
-                    return ApiResponse(success=False, message="请求过于频繁，请稍后再试")
-                return ApiResponse(success=False, message=f"IM服务异常: {reason or err_code}")
-
-            for item in body.get("userConvs", []):
-                # 实际会话数据嵌套在 singleChatUserConversation 中
-                conv = item.get("singleChatUserConversation", item) if isinstance(item, dict) else item
-                conv_info = _parse_conversation(conv, client.myid)
-                if conv_info and conv_info["cid"] not in seen_cids:
-                    seen_cids.add(conv_info["cid"])
-                    conversations.append(conv_info)
-
-            last_cursor, next_cursor = next_cursor, body.get("nextCursor")
-            has_more = bool(body.get("hasMore")) and next_cursor is not None and next_cursor != last_cursor
-            if not has_more or len(conversations) >= limit:
-                break
-        logger.info(f"【{account_id}】会话列表: 取到 {len(conversations)} 个买家会话, 翻了 {page + 1} 页")
+        if cursor is not None:
+            if not connected:
+                return ApiResponse(success=False, message="账号未连接，请稍后再试")
+            conversations, next_cursor, has_more = await store.load_more(client, cursor, limit)
+        else:
+            if refresh and connected:
+                try:
+                    await store.refresh(client)
+                except ConversationListError as e:
+                    logger.warning(f"【{account_id}】刷新会话列表失败，先用后台已有的: {e}")
+            if connected:
+                await store.wait_loaded(8)
+            conversations, next_cursor, has_more = store.snapshot(), store.next_cursor, store.has_more
+            if not conversations and not store.loaded.is_set():
+                return ApiResponse(success=False, message="会话列表还在加载，加载好会自动显示" if connected else "账号未连接，请稍后再试")
 
         # 从 Redis 批量读取所有会话的缓存，按优先级确定昵称并回写更优数据
         try:
@@ -340,7 +283,7 @@ async def get_conversations(
                 # 昵称优先级：会话列表有效昵称 > 缓存昵称；会话列表里打码的（x***0）用缓存里完整的
                 if "***" in conv_nick and cached_nick and "***" not in cached_nick:
                     c["otherUserName"] = cached_nick
-                elif _is_valid_nick(conv_nick):
+                elif is_valid_nick(conv_nick):
                     # 会话列表有有效昵称
                     # 如果缓存无昵称或缓存昵称带***而会话列表不带，则更新缓存
                     if not cached_nick or ("***" in cached_nick and "***" not in conv_nick):
@@ -375,6 +318,8 @@ async def get_conversations(
             },
         )
 
+    except ConversationListError as e:
+        return ApiResponse(success=False, message=str(e))
     except Exception as e:
         logger.error(f"【{account_id}】获取会话列表失败: {e}")
         return ApiResponse(success=False, message=f"获取会话列表失败: {str(e)}")
@@ -636,123 +581,6 @@ async def query_avatars(
 # ==================== 消息解析辅助函数 ====================
 
 
-def _parse_conversation(conv: dict, myid: str) -> dict | None:
-    """
-    解析单个会话数据
-
-    数据结构参照 goofish-client 类型定义：
-    userConvs[i] = {
-        type: number,
-        singleChatUserConversation: {
-            singleChatConversation: { cid, pairFirst, pairSecond, extension },
-            lastMessage: { message: { content, extension, ... } },
-            modifyTime,
-            redPoint,
-        }
-    }
-
-    Args:
-        conv: 原始会话数据（已解包 singleChatUserConversation）
-        myid: 当前账号的用户ID
-
-    Returns:
-        格式化后的会话字典
-    """
-    try:
-        # 获取单聊会话信息
-        single_conv = conv.get("singleChatConversation", {})
-        cid = single_conv.get("cid", "")
-        if not cid:
-            return None
-        # 去掉 @goofish 后缀
-        raw_cid = cid
-        if "@goofish" in cid:
-            cid = cid.split("@")[0]
-        if not cid:
-            return None
-
-        # 通过 pairFirst/pairSecond 确定对方用户ID
-        # 注意：pairFirst/pairSecond 可能带 @goofish 后缀，需先去掉再比较
-        pair_first_raw = single_conv.get("pairFirst", "")
-        pair_second_raw = single_conv.get("pairSecond", "")
-        pair_first = pair_first_raw.split("@")[0] if "@" in pair_first_raw else pair_first_raw
-        pair_second = pair_second_raw.split("@")[0] if "@" in pair_second_raw else pair_second_raw
-        other_user_id = pair_second if pair_first == myid else pair_first
-
-        # 过滤无效会话：otherUserId 为空或 "0" 的是系统/通知类会话，不返回给前端
-        if not other_user_id or other_user_id == "0":
-            return None
-
-        # 从 extension 获取商品信息（可用作显示补充）
-        ext = single_conv.get("extension", {})
-        if isinstance(ext, str):
-            try:
-                ext = json.loads(ext)
-            except (json.JSONDecodeError, TypeError):
-                ext = {}
-        item_title = ext.get("itemTitle", "") if isinstance(ext, dict) else ""
-
-        # 最后一条消息
-        last_msg_obj = conv.get("lastMessage", {})
-        last_message = last_msg_obj.get("message", {}) if last_msg_obj else {}
-        last_msg_summary = _extract_message_summary(last_message)
-        last_msg_time = conv.get("modifyTime", 0)
-
-        # 未读数（redPoint）
-        unread_count = conv.get("redPoint", 0)
-
-        # 从最后一条消息的 extension 中提取对方名称
-        # reminderTitle 是最后一条消息的发送者名称，需要判断是否为对方
-        last_ext = last_message.get("extension", {})
-        if isinstance(last_ext, str):
-            try:
-                last_ext = json.loads(last_ext)
-            except (json.JSONDecodeError, TypeError):
-                last_ext = {}
-        if is_notice_session(last_ext):
-            return None
-        sender_user_id_raw = last_ext.get("senderUserId", "") if isinstance(last_ext, dict) else ""
-        sender_user_id = str(sender_user_id_raw).split("@")[0] if "@" in str(sender_user_id_raw) else str(sender_user_id_raw)
-        reminder_title = last_ext.get("reminderTitle", "") if isinstance(last_ext, dict) else ""
-        # 只有当最后一条消息的发送者是对方时，reminderTitle 才是对方名称
-        # 用 other_user_id 比较比 myid 更可靠（避免格式不一致）
-        # 昵称必须是有效的（非空、非纯数字），否则视为未获取到
-        # 订单卡片的 reminderTitle 是「买家已拍下，待付款」这类标题，不是昵称
-        last_custom = (last_message.get("content") or {}).get("custom") or {}
-        if parse_rich_content(load_content_json(last_custom.get("data", ""))):
-            reminder_title = ""
-        if sender_user_id and sender_user_id == other_user_id and _is_valid_nick(reminder_title):
-            other_user_name = reminder_title
-        else:
-            other_user_name = ""
-
-        # 订单状态标签（等待买家付款、等待买家收货、交易成功……）
-        user_ext = conv.get("userExtension")
-        tag_source = user_ext if isinstance(user_ext, dict) and user_ext.get("redReminder") else last_ext
-        ext = ext if isinstance(ext, dict) else {}
-        item_pic = str(ext.get("itemMainPic") or "")
-
-        return {
-            "itemId": str(ext.get("itemId") or ""),
-            "itemPic": item_pic.replace("http://", "https://", 1),
-            "buyerRemark": str(ext.get("extUserRemark") or ""),
-            "orderTag": str(tag_source.get("redReminder") or "") if isinstance(tag_source, dict) else "",
-            "orderTagStyle": str(tag_source.get("redReminderStyle") or "") if isinstance(tag_source, dict) else "",
-            "cid": cid,
-            "rawCid": raw_cid,
-            "otherUserId": other_user_id,
-            "otherUserName": other_user_name,
-            "otherUserAvatar": "",
-            "itemTitle": item_title,
-            "lastMessageSummary": last_msg_summary,
-            "lastMessageTime": last_msg_time,
-            "unreadCount": unread_count,
-        }
-    except Exception as e:
-        logger.warning(f"解析会话数据失败: {e}")
-        return None
-
-
 def _parse_message(model: dict, myid: str) -> dict | None:
     """
     解析单条消息
@@ -850,49 +678,3 @@ def _parse_message(model: dict, myid: str) -> dict | None:
     except Exception as e:
         logger.warning(f"解析消息失败: {e}")
         return None
-
-
-def _extract_message_summary(message: dict) -> str:
-    """
-    从 lastMessage.message 提取摘要文本
-
-    数据结构：message.content.custom.summary / message.content.custom.data (base64)
-    """
-    try:
-        content = message.get("content", {})
-        custom = content.get("custom", {})
-
-        # 优先使用 summary 字段
-        summary = custom.get("summary", "")
-        if summary:
-            return summary[:50]
-
-        # 尝试解码 data (base64)
-        custom_data = custom.get("data", "")
-        if custom_data:
-            try:
-                decoded = json.loads(
-                    base64.b64decode(custom_data).decode("utf-8")
-                )
-                if "text" in decoded:
-                    text_obj = decoded["text"]
-                    # text 可能是 dict（如 {"text": "实际内容"}）或字符串
-                    if isinstance(text_obj, dict):
-                        text = text_obj.get("text", "")
-                    else:
-                        text = str(text_obj)
-                    return text[:50] if text else ""
-                if "picUrl" in decoded:
-                    return "[图片]"
-                if "title" in decoded:
-                    return decoded["title"][:50]
-            except Exception:
-                pass
-
-        # 降级使用 degrade 字段
-        degrade = custom.get("degrade", "")
-        if degrade:
-            return degrade[:50]
-    except Exception:
-        pass
-    return ""

@@ -133,11 +133,11 @@ export const connectAccount = (accountId: string) => {
 export const getConversations = async (
   accountId: string,
   cursor?: number,
-  limit: number = 50,
+  refresh = false,
 ): Promise<{ conversations: Conversation[]; hasMore: boolean; nextCursor: number | null }> => {
   const params = new URLSearchParams()
   if (cursor !== undefined && cursor !== null) params.append('cursor', String(cursor))
-  params.append('limit', String(limit))
+  if (refresh) params.append('refresh', 'true')
 
   const res = await get<{
     success: boolean
@@ -297,7 +297,7 @@ export const deleteQuickPhrase = async (id: number): Promise<{ success: boolean;
 
 /** WebSocket 推送消息（新消息事件） */
 export interface WsPushMessage {
-  event: 'new_message' | 'message_read' | 'connected' | 'pong'
+  event: 'new_message' | 'message_read' | 'conversations_changed' | 'connected' | 'pong'
   /** message_read：对方刚看过的消息 */
   messageIds?: string[]
   cid?: string

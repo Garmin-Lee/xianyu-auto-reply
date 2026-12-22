@@ -9,13 +9,15 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
-from typing import Any, Dict, List, Optional
+import time
+from typing import Any, Callable, Dict, List, Optional, Set
 from urllib.parse import urlencode
 
 import aiohttp
 from loguru import logger
 
 from common.services.im_message_puller import ImMessagePuller
+from common.services.im_sync import SyncAligner
 from common.utils.xianyu_message_parser import extract_sent_message_id
 from common.utils.xianyu_official_accounts import ensure_xianyu_message_recipient
 from common.utils.xianyu_utils import generate_device_id, generate_mid, generate_uuid, trans_cookies
@@ -87,9 +89,18 @@ class GoofishImClient(ImTokenMixin, ImTransportMixin):
         # 推送消息回调列表（用于向前端 WebSocket 转发实时消息）
         self._push_callbacks: List = []
         self._push_parser = PushMessageParser(account_id, self.myid)
-        # 闲鱼不推送聊天消息时，自己定时去拉
-        self._puller = ImMessagePuller(account_id, self.myid, self._forward_push)
+        # 平时只靠推送，每 5 分钟核对一次；核对时拿到的会话顺带更新后台列表
+        self.on_conversation_page: Optional[Callable[[Dict[str, Any]], None]] = None
+        # 发送成功后更新后台列表：自己发的消息不会再推回这条连接
+        self.on_sent: Optional[Callable[[str, Dict[str, Any], int], None]] = None
+        self._puller = ImMessagePuller(
+            account_id, self.myid, self._forward_push,
+            slow_interval=300, fast_interval=60,
+            on_missed=self._align_push, on_page=self._on_page,
+        )
         self._pull_task: Optional[asyncio.Task] = None
+        self._aligner: Optional[SyncAligner] = None
+        self._background: Set[asyncio.Task] = set()
 
     # ==================== 连接管理 ====================
 
@@ -233,7 +244,7 @@ class GoofishImClient(ImTokenMixin, ImTransportMixin):
         self, start_timestamp: Optional[int] = None, limit: int = 20
     ) -> Dict[str, Any]:
         """
-        获取会话列表（含流控自动重试）
+        查一页会话列表。被限流时返回带 reason 的内容，由调用方决定什么时候再查
 
         Args:
             start_timestamp: 开始时间戳，首页传None(使用MAX_SAFE_INTEGER)，翻页传nextCursor
@@ -245,34 +256,28 @@ class GoofishImClient(ImTokenMixin, ImTransportMixin):
         if start_timestamp is None:
             start_timestamp = 9007199254740991  # Number.MAX_SAFE_INTEGER
 
-        max_retries = 3
-        for attempt in range(max_retries):
-            def _build():
-                mid = generate_mid()
-                return mid, {
-                    "lwp": "/r/Conversation/listNewestPagination",
-                    "headers": {"mid": mid},
-                    "body": [start_timestamp, limit],
-                }
+        def _build():
+            mid = generate_mid()
+            return mid, {
+                "lwp": "/r/Conversation/listNewestPagination",
+                "headers": {"mid": mid},
+                "body": [start_timestamp, limit],
+            }
 
-            # code=400 时会先刷新 Token 重连再重试一次（查询幂等，可安全重试）
-            response = await self._send_and_wait_with_retry(_build)
-            body = response.get("body", {})
+        # code=400 时会先刷新 Token 重连再重试一次（查询幂等，可安全重试）
+        response = await self._send_and_wait_with_retry(_build)
+        return response.get("body", {})
 
-            # 检查是否被流控
-            if isinstance(body, dict) and body.get("code") == "400600001":
-                wait_sec = (attempt + 1) * 2
-                logger.warning(
-                    f"【{self.account_id}】会话列表被流控，"
-                    f"{wait_sec}秒后重试（{attempt + 1}/{max_retries}）"
-                )
-                await asyncio.sleep(wait_sec)
-                continue
+    async def get_conversations_by_ids(self, cids: List[str]) -> List[Dict[str, Any]]:
+        """按会话 ID 查会话，用来补新会话的买家和商品信息"""
+        full_cids = [cid if "@goofish" in cid else f"{cid}@goofish" for cid in cids]
+        response = await self._lwp("/r/Conversation/getByCids", [full_cids])
+        body = response.get("body")
+        return body if isinstance(body, list) else []
 
-            return body
-
-        # 重试耗尽，返回最后一次结果
-        return body
+    def _on_page(self, body: Dict[str, Any]) -> None:
+        if self.on_conversation_page:
+            self.on_conversation_page(body)
 
     async def get_messages(
         self,
@@ -455,6 +460,10 @@ class GoofishImClient(ImTokenMixin, ImTransportMixin):
         # 此时虽然响应携带 body 不会在 _send_and_wait 抛错，但消息实际未送达，
         # 需在此识别为发送失败并抛出明文原因，供上层反馈给前端。
         self._raise_if_send_rejected(response)
+        if self.on_sent:
+            body = response.get("body")
+            created_at = body.get("createAt") if isinstance(body, dict) else None
+            self.on_sent(full_cid.split("@")[0], content, int(created_at or time.time() * 1000))
         # 解析服务端返回的 messageId，供消息撤回功能使用
         return {"response": response, "messageId": extract_sent_message_id(response), "uuid": message_uuid}
 

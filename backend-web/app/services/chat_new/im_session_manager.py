@@ -22,6 +22,7 @@ from common.db.session import async_session_maker
 from common.models import XYAccount
 from common.utils.cookie_refresh import is_account_session_cooled
 
+from .conversation_store import ConversationStore
 from .im_client import GoofishImClient
 
 
@@ -30,6 +31,9 @@ KEEP_ALIVE_INTERVAL = 30
 # 连接失败后等多久再试：第一次 1 分钟，之后翻倍，最长 30 分钟
 RETRY_DELAY = 60
 MAX_RETRY_DELAY = 1800
+# 取会话列表失败（多半是被限流）后等多久再试，最多试几次
+LIST_RETRY_DELAY = 30
+LIST_RETRIES = 6
 
 
 class ImSessionManager:
@@ -47,6 +51,9 @@ class ImSessionManager:
         self._failures: Dict[str, int] = {}
         self._retry_at: Dict[str, float] = {}
         self._offline_seen: Set[str] = set()
+        # 每个账号的会话列表，断线重连后继续用
+        self._stores: Dict[str, ConversationStore] = {}
+        self._background: Set[asyncio.Task] = set()
 
     @classmethod
     def get_instance(cls) -> "ImSessionManager":
@@ -96,9 +103,46 @@ class ImSessionManager:
                 raise Exception(f"IM连接失败: {account_id}")
 
             self.clients[account_id] = client
-            # 连接成功后，如果有前端WS客户端在等待，挂载推送回调
-            await self._setup_push_callback_after_connect(account_id, client)
+            self._ensure_push_callback(account_id, client)
+            client.on_sent = self.store(account_id).apply_sent
+            client.on_conversation_page = lambda body: self._on_conversation_page(account_id, client, body)
+            self._spawn(self._load_conversations(account_id, client))
             return client
+
+    # ==================== 会话列表 ====================
+
+    def store(self, account_id: str) -> ConversationStore:
+        return self._stores.setdefault(account_id, ConversationStore(account_id))
+
+    def _spawn(self, coro) -> None:
+        task = asyncio.create_task(coro)
+        self._background.add(task)
+        task.add_done_callback(self._background.discard)
+
+    async def _load_conversations(self, account_id: str, client: GoofishImClient) -> None:
+        """连上后在后台取一次列表，取到了通知网页"""
+        for attempt in range(LIST_RETRIES):
+            if attempt:
+                await asyncio.sleep(LIST_RETRY_DELAY * attempt)
+            if self.clients.get(account_id) is not client:
+                return
+            try:
+                await self.store(account_id).load(client)
+                await self._broadcast(account_id, {"event": "conversations_changed"})
+                return
+            except Exception as e:
+                logger.warning(f"【{account_id}】取会话列表失败（第{attempt + 1}次）: {e}")
+
+    def _on_conversation_page(self, account_id: str, client: GoofishImClient, body: dict) -> None:
+        if self.store(account_id).merge_page(body, client.myid):
+            self._spawn(self._broadcast(account_id, {"event": "conversations_changed"}))
+
+    async def _complete_conversation(self, account_id: str, client: GoofishImClient, cid: str) -> None:
+        try:
+            await self.store(account_id).complete(client, cid)
+            await self._broadcast(account_id, {"event": "conversations_changed"})
+        except Exception as e:
+            logger.warning(f"【{account_id}】补新会话的资料失败，等下次核对时更新: {e}")
 
     # ==================== 保持在线 ====================
 
@@ -232,40 +276,31 @@ class ImSessionManager:
             f"剩余连接数: {len(self._ws_clients.get(account_id, set()))}"
         )
 
+    async def _broadcast(self, account_id: str, event: dict) -> None:
+        """发给这个账号所有打开的网页"""
+        payload = json.dumps(event, ensure_ascii=False)
+        for ws in list(self._ws_clients.get(account_id, ())):
+            try:
+                await ws.send_text(payload)
+            except Exception:
+                await self.unregister_ws_client(account_id, ws)
+
     def _ensure_push_callback(self, account_id: str, client: GoofishImClient):
         """确保 IM 客户端上已挂载推送回调（避免重复注册）"""
         # 用属性标记是否已挂载
         if getattr(client, "_push_cb_registered", False):
             return
 
-        async def _forward_to_frontend(parsed_msg: dict):
-            """将解析后的推送消息转发给所有前端 WebSocket 客户端"""
-            ws_set = self._ws_clients.get(account_id)
-            if not ws_set:
-                return
-            payload = json.dumps(parsed_msg, ensure_ascii=False)
-            dead: List[WebSocket] = []
-            for ws in ws_set:
-                try:
-                    await ws.send_text(payload)
-                except Exception:
-                    dead.append(ws)
-            # 清理已断开的连接
-            for ws in dead:
-                ws_set.discard(ws)
-            if not ws_set and account_id in self._ws_clients:
-                del self._ws_clients[account_id]
+        async def _on_push(parsed_msg: dict):
+            """先更新后台的会话列表，再转发给网页"""
+            if parsed_msg.get("event") == "new_message" and parsed_msg.get("cid"):
+                if not self.store(account_id).apply_message(parsed_msg):
+                    self._spawn(self._complete_conversation(account_id, client, parsed_msg["cid"]))
+            await self._broadcast(account_id, parsed_msg)
 
-        client.add_push_callback(_forward_to_frontend)
+        client.add_push_callback(_on_push)
         client._push_cb_registered = True
         logger.info(f"【{account_id}】IM推送回调已挂载")
-
-    async def _setup_push_callback_after_connect(
-        self, account_id: str, client: GoofishImClient
-    ):
-        """连接成功后，如果已有前端客户端在等待，立即挂载推送回调"""
-        if account_id in self._ws_clients and self._ws_clients[account_id]:
-            self._ensure_push_callback(account_id, client)
 
     async def _get_account_context(self, account_id: str) -> tuple[int, str] | None:
         """

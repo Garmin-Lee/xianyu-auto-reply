@@ -293,20 +293,12 @@ export function ChatNew() {
     return [newConv, ...convs]
   }
 
-  // 推送里没有买家资料和商品图：来了新会话就重新拉一次最新的会话，把昵称、头像、商品图补上
-  const newConvTimersRef = useRef<Record<string, number>>({})
-  const completeNewConversation = useCallback((accountId: string) => {
-    window.clearTimeout(newConvTimersRef.current[accountId])
-    newConvTimersRef.current[accountId] = window.setTimeout(() => {
-      getConversations(accountId, undefined, 20).then((page) => {
-        const cache = convsCacheRef.current[accountId]
-        if (!cache) return
-        cache.convs = mergeConversations(page.conversations, cache.convs)
-        if (accountId !== activeAccountIdRef.current) return
-        conversationsRef.current = cache.convs
-        setConversations(cache.convs)
-      }).catch(() => {})
-    }, 600)
+  // 后台列表有变化时重新读一份：新会话的昵称、头像、商品图由后台补好再通知
+  const loadConversationsRef = useRef<(accountId: string, append?: boolean, merge?: boolean) => void>(() => {})
+  const handleConversationsChanged = useCallback((accountId: string) => {
+    if (accountId === activeAccountIdRef.current || convsCacheRef.current[accountId]) {
+      loadConversationsRef.current(accountId, false, true)
+    }
   }, [])
 
   const handleWsNewMessage = useCallback((accountId: string, cid: string, msg: ChatMessage, push: WsPushMessage) => {
@@ -315,7 +307,6 @@ export function ChatNew() {
     const isViewingConv = isActiveAccount && cid === activeCidRef.current
     const conversationCache = convsCacheRef.current[accountId]
     if (conversationCache) {
-      if (!conversationCache.convs.some((c) => c.cid === cid)) completeNewConversation(accountId)
       conversationCache.convs = updateConvList(conversationCache.convs, cid, summary, msg, push)
     }
     let messageCache = msgsCacheRef.current[accountId]?.[cid]
@@ -342,7 +333,7 @@ export function ChatNew() {
         if (msg.card?.kind === 'order' || msg.type === 'system' || push.orderTag) setOrderSignal((n) => n + 1)
       }
     }
-  }, [completeNewConversation])
+  }, [])
 
   // 对方看了消息：当前会话和缓存里的都标成已读
   const handleWsMessagesRead = useCallback((accountId: string, cid: string, messageIds: string[]) => {
@@ -389,6 +380,7 @@ export function ChatNew() {
     accountIds: wsAccountIds,
     onNewMessage: handleWsNewMessage,
     onMessagesRead: handleWsMessagesRead,
+    onConversationsChanged: handleConversationsChanged,
     onConnected: handleWsConnected,
     onDisconnect: handleWsDisconnect,
   })
@@ -516,7 +508,7 @@ export function ChatNew() {
   }, [activeAccountId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ==================== 加载会话列表 ====================
-  const loadConversations = useCallback(async (accountId: string, append = false, merge = false) => {
+  const loadConversations = useCallback(async (accountId: string, append = false, merge = false, refresh = false) => {
     if (!accountId) return
     const requestId = (convRequestIdRef.current[accountId] ?? 0) + 1
     convRequestIdRef.current[accountId] = requestId
@@ -531,7 +523,7 @@ export function ChatNew() {
     if (compensating) boundary ??= recoveryRef.current.ensureConversations(accountId, existing)
 
     const fetchPage = async (cursor?: number) => {
-      const page = await getConversations(accountId, cursor)
+      const page = await getConversations(accountId, cursor, refresh)
       return { items: page.conversations, hasMore: page.hasMore, nextCursor: page.nextCursor }
     }
     const request = compensating && boundary
@@ -573,6 +565,8 @@ export function ChatNew() {
       if (requestId === convRequestIdRef.current[accountId] && isActive()) setLoadingConvs(false)
     })
   }, [addToast])
+
+  useEffect(() => { loadConversationsRef.current = loadConversations }, [loadConversations])
 
   // ==================== 加载用户信息（头像+昵称） ====================
   // 找出缺少头像或昵称的会话，构建 [{userId, cid}] 查询列表
@@ -1281,7 +1275,7 @@ export function ChatNew() {
             <h1>在线聊天</h1>
             <button
               type="button"
-              onClick={() => { void loadAccounts(); if (activeAccountId) { setConvCursor(null); void loadConversations(activeAccountId) } }}
+              onClick={() => { void loadAccounts(); if (activeAccountId) { setConvCursor(null); void loadConversations(activeAccountId, false, false, true) } }}
               className="cx-icon-btn"
               title="刷新"
               aria-label="刷新"
