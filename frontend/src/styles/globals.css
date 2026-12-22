@@ -807,12 +807,12 @@
 
 /* ========================================
    主布局外壳（参照「不背公式」电脑端，数值照 ChatGPT 量的）
-   电脑：52px 图标左栏 + 有多页的分区常驻第二栏目录 + 右边一整块圆角「纸」放正文；
+   电脑：图标加名称的左栏 + 有多页的分区常驻第二栏目录 + 右边一整块圆角「纸」放正文；
    手机：底部毛玻璃标签栏 + 「更多」。
    ======================================== */
 :root {
-  --rail-w: 52px;
-  --catalog-w: 260px;
+  --rail-w: 144px;
+  --catalog-w: 224px;
   --rail-bg: #f9f9f9;
   --sheet: #fcfcfc;
   --sheet-r: 16px;
@@ -838,7 +838,7 @@
 .app-shell { min-height: 100vh; background: var(--sheet); }
 .app-main { min-width: 0; padding: 12px 12px calc(var(--tabbar-h) + 16px + env(safe-area-inset-bottom)); }
 
-.app-rail, .catalog-panel, .catalog-toggle, .rail-tip { display: none; }
+.app-rail, .catalog-panel, .catalog-toggle { display: none; }
 
 @media (min-width: 768px) {
   .app-shell { background: var(--rail-bg); isolation: isolate; padding-left: var(--rail-w); }
@@ -852,39 +852,32 @@
   .app-shell.has-catalog.is-folded { padding-left: calc(var(--rail-w) + 44px); }
   .app-main { padding: 20px 24px 24px; }
 
-  /* 左栏：只有图标，一栏一个 36px、圆角 10px 的方块，上下隔 16px，离顶 8px */
+  /* 左栏：一行一个分区，图标 + 名称，高 36px、圆角 10px，上下隔 4px，离顶 8px */
   .app-rail {
     position: fixed; inset: 0 auto 0 0; z-index: 40; width: var(--rail-w);
-    display: flex; flex-direction: column; align-items: center; padding: 8px 0;
+    display: flex; flex-direction: column; padding: 8px;
   }
-  .rail-list, .rail-bottom { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+  .rail-list, .rail-bottom { display: flex; flex-direction: column; gap: 4px; }
   .rail-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; padding-bottom: 16px; }
   .rail-list::-webkit-scrollbar { display: none; }
-  .rail-bottom { flex: none; gap: 8px; }
+  .rail-bottom { flex: none; }
   .rail-btn {
-    position: relative; flex: none; display: grid; place-items: center; width: 36px; height: 36px;
-    padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--shell-muted); cursor: pointer;
+    flex: none; display: flex; align-items: center; gap: 10px; width: 100%; height: 36px; padding: 0 8px;
+    border: 0; border-radius: 10px; background: transparent; color: var(--shell-ink-2); font-size: 14px; text-align: left; cursor: pointer;
   }
   .rail-btn:hover { background: var(--shell-hover); color: var(--shell-ink); }
-  .rail-btn.is-active { background: var(--shell-hover); color: var(--shell-ink); }
+  .rail-btn.is-active { background: var(--shell-hover); color: var(--shell-ink); font-weight: 600; }
   .rail-btn:focus-visible { outline: 2px solid var(--shell-ink); outline-offset: 1px; }
-  .rail-icon { width: 20px; height: 20px; }
+  .rail-icon { width: 20px; height: 20px; flex: none; color: var(--shell-muted); }
+  .rail-btn:hover .rail-icon, .rail-btn.is-active .rail-icon { color: var(--shell-ink); }
+  .rail-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .rail-avatar {
-    display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+    display: grid; place-items: center; flex: none; width: 24px; height: 24px; margin: 0 -2px; border-radius: 50%;
     background: rgb(var(--theme-primary-500, 255 230 15)); color: rgb(var(--theme-on-primary, 23 23 23));
     font-size: 12px; font-weight: 600; line-height: 1;
   }
-  .rail-avatar.lg { width: 32px; height: 32px; font-size: 14px; flex: none; }
+  .rail-avatar.lg { width: 32px; height: 32px; margin: 0; font-size: 14px; }
   .rail-account { position: relative; }
-
-  /* 名称是鼠标停上去时右边冒出来的黑色胶囊小标签，没有动画 */
-  .rail-tip {
-    display: block; position: fixed; left: calc(var(--rail-w) + 2px); z-index: 60; translate: 0 -50%;
-    padding: 5px 12px; border-radius: 16px; background: #0d0d0d; color: #fff;
-    font-size: 14px; font-weight: 600; line-height: 1.45; white-space: nowrap;
-    box-shadow: 0 8px 18px rgb(15 23 42 / .2); pointer-events: none;
-  }
-  .dark .rail-tip { background: #f1f5f9; color: #0f172a; }
 
   /* 第二栏目录：和纸同色同圆角，盖在纸的左边，和正文之间一条 0.5px 的细线 */
   .catalog-panel {

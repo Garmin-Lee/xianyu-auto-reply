@@ -1,7 +1,7 @@
 /**
  * 电脑左栏（参照「不背公式」电脑端 / ChatGPT 的样式）：
- * 52px 宽，只有图标；每个分区一个 36px、圆角 10px 的按钮，选中的灰底、图标颜色加深；
- * 名称是鼠标停上去时右边冒出来的黑色小标签（没有动画）。底部是「设置」和头像（账号菜单）。
+ * 每个分区一行，图标右边是名称，高 36px、圆角 10px，选中的灰底、颜色加深。
+ * 底部是「设置」和头像（账号菜单）。
  */
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -17,24 +17,10 @@ interface AppRailProps {
   activeKey?: string
 }
 
-interface TipState {
-  label: string
-  top: number
-}
-
 export function AppRail({ sections, activeKey }: AppRailProps) {
-  const [tip, setTip] = useState<TipState | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const topSections = sections.filter((s) => !s.bottom)
   const bottomSections = sections.filter((s) => s.bottom)
-
-  // 小标签挂在 fixed 层上，不会被左栏的滚动裁掉
-  const showTip = (label: string) => (event: React.SyntheticEvent<HTMLElement>) => {
-    if (event.type === 'focus' && !(event.currentTarget as HTMLElement).matches(':focus-visible')) return
-    const rect = event.currentTarget.getBoundingClientRect()
-    setTip({ label, top: rect.top + rect.height / 2 })
-  }
-  const hideTip = () => setTip(null)
 
   const renderSection = (section: RailSection) => {
     const Icon = section.icon
@@ -43,54 +29,32 @@ export function AppRail({ sections, activeKey }: AppRailProps) {
       <Link
         key={section.key}
         to={sectionEntryPath(section)}
-        aria-label={section.label}
         aria-current={active ? 'page' : undefined}
         className={cn('rail-btn', active && 'is-active')}
-        onMouseEnter={showTip(section.label)}
-        onMouseLeave={hideTip}
-        onFocus={showTip(section.label)}
-        onBlur={hideTip}
-        onClick={hideTip}
       >
         <Icon className="rail-icon" strokeWidth={active ? 2.3 : 2} />
+        <span className="rail-label">{section.label}</span>
       </Link>
     )
   }
 
   return (
-    <>
-      <nav className="app-rail" aria-label="主菜单">
-        <div className="rail-list">{topSections.map(renderSection)}</div>
-        <div className="rail-bottom">
-          {bottomSections.map(renderSection)}
-          <AccountButton
-            open={menuOpen}
-            onOpenChange={(open) => {
-              setMenuOpen(open)
-              if (open) hideTip()
-            }}
-            onTip={showTip}
-            onHideTip={hideTip}
-          />
-        </div>
-      </nav>
-      {tip && !menuOpen && (
-        <div className="rail-tip" style={{ top: tip.top }} role="tooltip">
-          {tip.label}
-        </div>
-      )}
-    </>
+    <nav className="app-rail" aria-label="主菜单">
+      <div className="rail-list">{topSections.map(renderSection)}</div>
+      <div className="rail-bottom">
+        {bottomSections.map(renderSection)}
+        <AccountButton open={menuOpen} onOpenChange={setMenuOpen} />
+      </div>
+    </nav>
   )
 }
 
 interface AccountButtonProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  onTip: (label: string) => (event: React.SyntheticEvent<HTMLElement>) => void
-  onHideTip: () => void
 }
 
-function AccountButton({ open, onOpenChange, onTip, onHideTip }: AccountButtonProps) {
+function AccountButton({ open, onOpenChange }: AccountButtonProps) {
   const navigate = useNavigate()
   const { user, clearAuth } = useAuthStore()
   const [isDark, setIsDark] = useState(false)
@@ -128,16 +92,12 @@ function AccountButton({ open, onOpenChange, onTip, onHideTip }: AccountButtonPr
       <button
         type="button"
         className={cn('rail-btn', open && 'is-active')}
-        aria-label="账号"
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => onOpenChange(!open)}
-        onMouseEnter={onTip('账号')}
-        onMouseLeave={onHideTip}
-        onFocus={onTip('账号')}
-        onBlur={onHideTip}
       >
         <span className="rail-avatar">{name.charAt(0).toUpperCase()}</span>
+        <span className="rail-label">{name}</span>
       </button>
       {open && (
         <div className="shell-menu rail-menu" role="menu">
