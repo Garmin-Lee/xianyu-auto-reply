@@ -132,6 +132,10 @@ export const saveOrderMemo = (accountId: string, orderNo: string, text: string) 
 export const saveBuyerRemark = (accountId: string, cid: string, text: string) =>
   put<Result<null>>(`${PREFIX}/${accountId}/${cid}/remark`, { text }).then(messageOf)
 
+/** 标为已读：买家会看到「已读」，闲鱼上的未读数同时清掉 */
+export const markRead = (accountId: string, cid: string) =>
+  post<Result<unknown>>(`${PREFIX}/${accountId}/${cid}/read`).then(unwrap)
+
 /** 同意退款第一步：拿支付宝验证页面 */
 export const startRefundVerify = (accountId: string, orderNo: string) =>
   post<Result<WorkbenchRefund & { verifyUrl: string; token: string }>>(

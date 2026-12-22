@@ -171,6 +171,12 @@ async def _message(account: XYAccount | None, action) -> ApiResponse:
     return result
 
 
+@router.post("/{account_id}/{cid}/read")
+async def mark_read(cid: str, account: XYAccount | None = Depends(owned_account)):
+    """手动标为已读，买家会看到「已读」"""
+    return await _send(account, lambda _a, client: client.mark_read(cid))
+
+
 # ==================== 发宝贝、位置、文件 ====================
 
 class SendItemRequest(BaseModel):
@@ -197,7 +203,7 @@ async def _send(account: XYAccount | None, send) -> ApiResponse:
         return ApiResponse(success=False, message="账号未连接")
 
     async def run(a: XYAccount) -> dict:
-        result = await send(a, client)
+        result = await send(a, client) or {}
         return {"messageId": result.get("messageId", ""), "card": result.get("card")}
 
     return await _respond(account, run)

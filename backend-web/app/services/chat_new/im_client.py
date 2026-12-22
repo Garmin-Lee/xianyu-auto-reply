@@ -459,6 +459,40 @@ class GoofishImClient(ImTokenMixin, ImTransportMixin):
             raise RuntimeError(reason or "闲鱼未确认撤回成功")
         return response
 
+    async def mark_read(self, cid: str) -> None:
+        """把会话标为已读：买家会看到「已读」，同时清掉闲鱼上的未读数
+
+        只在用户点「已读」时调用；打开会话、拉聊天记录都不会发已读回执。
+        """
+        body = await self.get_messages(cid, limit=50)
+        messages = [m.get("message") or {} for m in body.get("userMessageModels") or []]
+        incoming = [m for m in messages if m.get("messageId") and not self._is_own_message(m)]
+        if incoming:
+            await self._lwp("/r/MessageStatus/read", [[str(m["messageId"]) for m in incoming]])
+        if messages and messages[0].get("messageId"):  # 第一条是最新的
+            full_cid = cid if "@goofish" in cid else f"{cid}@goofish"
+            await self._lwp("/r/Conversation/clearRedPoint", [[
+                {"cid": full_cid, "messageId": str(messages[0]["messageId"])}
+            ]])
+
+    def _is_own_message(self, message: Dict[str, Any]) -> bool:
+        extension = message.get("extension")
+        sender = (message.get("sender") or {}).get("uid") or (
+            extension.get("senderUserId") if isinstance(extension, dict) else ""
+        )
+        return str(sender or "").split("@")[0] == self.myid
+
+    async def _lwp(self, path: str, body: List[Any]) -> Dict[str, Any]:
+        """发一个 LWP 请求，闲鱼没有确认成功时抛出原因"""
+        mid = generate_mid()
+        response = await self._send_and_wait_with_retry(
+            lambda: (mid, {"lwp": path, "headers": {"mid": mid}, "body": body})
+        )
+        if response.get("code") != 200:
+            detail = response.get("body")
+            raise RuntimeError((detail.get("reason") if isinstance(detail, dict) else "") or "闲鱼未确认操作成功")
+        return response
+
     @staticmethod
     def _raise_if_send_rejected(response: Dict[str, Any]) -> None:
         """检查发送响应是否被 IM 服务端拒绝（如安全拦截），是则抛出明文原因

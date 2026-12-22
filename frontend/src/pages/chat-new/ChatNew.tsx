@@ -6,7 +6,7 @@
  * 支持多账号切换，基于WebSocket API获取数据
  */
 import { Fragment, useEffect, useLayoutEffect, useMemo, useState, useRef, useCallback } from 'react'
-import { AlertCircle, ArrowUp, Ban, Loader2, MessageCircle, MoreHorizontal, RefreshCw, Search, Store, X } from 'lucide-react'
+import { AlertCircle, ArrowUp, Ban, CheckCheck, Loader2, MessageCircle, MoreHorizontal, RefreshCw, Search, Store, X } from 'lucide-react'
 import { cn } from '@/utils/cn'
 import { useUIStore } from '@/store/uiStore'
 import {
@@ -34,7 +34,7 @@ import {
   type WsPushMessage,
 } from '@/api/chatNew'
 import {
-  getEmojis, getFileUrl, getStats, sendFile, sendItem, sendLocation, type ChatEmoji, type SendResult,
+  getEmojis, getFileUrl, getStats, markRead, sendFile, sendItem, sendLocation, type ChatEmoji, type SendResult,
 } from '@/api/chatWorkbench'
 import { useChatNewWs } from './useChatNewWs'
 import { appendMsg, mergeConversations, mergeMessages, toTimestampMs } from './chat_history_merge'
@@ -42,6 +42,7 @@ import { ChatHistoryRecovery, recoverConversations, recoverMessages,
   type ConversationCache, type MessageCache } from './chat_history_recovery'
 import { ConfirmModal } from '@/components/common/ConfirmModal'
 import { BuyerPanel } from './BuyerPanel'
+import { ColumnResizer, useColumnWidths } from './ColumnResizer'
 import { ComposerTools } from './ComposerTools'
 import { EmojiText, MessageBody, type EmojiMap } from './MessageBody'
 import { QuickPhrasesPanel } from './QuickPhrasesPanel'
@@ -120,9 +121,11 @@ export function ChatNew() {
   const pendingImageRef = useRef<{ file: File; previewUrl: string } | null>(null)
 
   // 右侧买家信息与快捷回复
+  const { bodyRef, bodyStyle, resizerProps } = useColumnWidths()
   const [toolTab, setToolTab] = useState<'buyer' | 'phrases'>('buyer')
   const [orderSignal, setOrderSignal] = useState(0)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [markingRead, setMarkingRead] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
   const [blacklisting, setBlacklisting] = useState(false)
   const [isOfficiallyBlocked, setIsOfficiallyBlocked] = useState(false)
@@ -267,13 +270,14 @@ export function ChatNew() {
 
   // ==================== WebSocket 实时推送（多账号） ====================
   /** 更新会话列表的通用逻辑（可作用于 state 数组或缓存数组） */
-  const updateConvList = (convs: Conversation[], cid: string, summary: string, msg: ChatMessage, isViewing: boolean, push: WsPushMessage): Conversation[] => {
+  const updateConvList = (convs: Conversation[], cid: string, summary: string, msg: ChatMessage, push: WsPushMessage): Conversation[] => {
+    const unread = msg.isSelf ? 0 : 1 // 不自动已读：正在看的会话也照样计未读，点「已读」才清
     const tag = push.orderTag ? { orderTag: push.orderTag, orderTagStyle: push.orderTagStyle } : {}
     const exists = convs.some((c) => c.cid === cid)
     if (exists) {
       const updated = convs.map((c) => {
         if (c.cid !== cid) return c
-        return { ...c, ...tag, lastMessageSummary: summary, lastMessageTime: msg.time, unreadCount: isViewing ? 0 : c.unreadCount + 1 }
+        return { ...c, ...tag, lastMessageSummary: summary, lastMessageTime: msg.time, unreadCount: c.unreadCount + unread }
       })
       const target = updated.find((c) => c.cid === cid)!
       return [target, ...updated.filter((c) => c.cid !== cid)]
@@ -285,7 +289,7 @@ export function ChatNew() {
       otherUserName: msg.isSelf ? '' : (msg.senderName || ''),
       otherUserAvatar: '', itemTitle: '',
       lastMessageSummary: summary, lastMessageTime: msg.time,
-      unreadCount: isViewing ? 0 : 1,
+      unreadCount: unread,
       ...tag,
     }
     return [newConv, ...convs]
@@ -297,7 +301,7 @@ export function ChatNew() {
     const isViewingConv = isActiveAccount && cid === activeCidRef.current
     const conversationCache = convsCacheRef.current[accountId]
     if (conversationCache) {
-      conversationCache.convs = updateConvList(conversationCache.convs, cid, summary, msg, isViewingConv, push)
+      conversationCache.convs = updateConvList(conversationCache.convs, cid, summary, msg, push)
     }
     let messageCache = msgsCacheRef.current[accountId]?.[cid]
     if (!messageCache && isViewingConv) {
@@ -313,7 +317,7 @@ export function ChatNew() {
     }
     if (isActiveAccount) {
       const nextConversations = conversationCache?.convs ??
-        updateConvList(conversationsRef.current, cid, summary, msg, isViewingConv, push)
+        updateConvList(conversationsRef.current, cid, summary, msg, push)
       conversationsRef.current = nextConversations
       setConversations(nextConversations)
       if (isViewingConv && messageCache) {
@@ -761,9 +765,6 @@ export function ChatNew() {
   const handleSelectConversation = (cid: string) => {
     selectCid(cid)
     setMobileTab('chat')
-    setConversations((prev) => prev.map((conversation) =>
-      conversation.cid === cid ? { ...conversation, unreadCount: 0 } : conversation,
-    ))
     restoreConversation(activeAccountId, cid)
   }
 
@@ -825,6 +826,24 @@ export function ChatNew() {
       await loadQuickPhrases()
     } catch (e: any) {
       addToast({ message: e.message || '删除快捷短语失败', type: 'error' })
+    }
+  }
+
+  /** 只有点了「已读」才告诉闲鱼：买家会看到「已读」，未读数同时清掉 */
+  const handleMarkRead = async () => {
+    if (!activeCid || markingRead) return
+    const [accountId, cid] = [activeAccountId, activeCid]
+    setMarkingRead(true)
+    try {
+      await markRead(accountId, cid)
+      const clear = (list: Conversation[]) => list.map((c) => (c.cid === cid ? { ...c, unreadCount: 0 } : c))
+      const cache = convsCacheRef.current[accountId]
+      if (cache) cache.convs = clear(cache.convs)
+      if (activeAccountIdRef.current === accountId) setConversations(clear)
+    } catch (e: any) {
+      addToast({ message: e.message || '操作失败', type: 'error' })
+    } finally {
+      setMarkingRead(false)
     }
   }
 
@@ -1245,7 +1264,7 @@ export function ChatNew() {
         ))}
       </div>
 
-      <div className="cx-body" data-tab={mobileTab}>
+      <div className="cx-body" data-tab={mobileTab} ref={bodyRef} style={bodyStyle}>
         {/* 左栏：账号 + 会话 */}
         <aside className="cx-side" aria-label="账号和会话">
           <div className="cx-side-head">
@@ -1361,6 +1380,8 @@ export function ChatNew() {
           )}
         </aside>
 
+        <ColumnResizer label="调整会话列表宽度" {...resizerProps('side')} />
+
         {/* 中间：聊天记录 */}
         <section className="cx-chat" aria-label="聊天记录">
           {!activeConversation ? (
@@ -1375,6 +1396,11 @@ export function ChatNew() {
                   <b>{convName(activeConversation)}</b>
                   {activeConversation.itemTitle && <span title={activeConversation.itemTitle}>{activeConversation.itemTitle}</span>}
                 </div>
+                {activeConversation.unreadCount > 0 && (
+                  <button type="button" className="cx-btn" onClick={handleMarkRead} disabled={markingRead}>
+                    {markingRead ? <Loader2 className="animate-spin" /> : <CheckCheck />}已读
+                  </button>
+                )}
                 <a
                   className="cx-btn"
                   href={`https://www.goofish.com/personal?userId=${activeConversation.otherUserId}`}
@@ -1553,6 +1579,7 @@ export function ChatNew() {
         </section>
 
         {/* 右栏：买家信息（买家、宝贝、订单）和快捷回复，选中会话后才出现 */}
+        {activeConversation && <ColumnResizer label="调整买家信息宽度" {...resizerProps('tools')} />}
         {activeConversation && (
           <aside className="cx-tools" aria-label="买家信息">
             <div className="cx-line-tabs is-main" role="tablist">
