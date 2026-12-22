@@ -63,6 +63,21 @@ async def emojis(account: XYAccount | None = Depends(owned_account)):
     return await _respond(account, workbench.get_emojis)
 
 
+@router.get("/{account_id}/notices/menus")
+async def notice_menus(account: XYAccount | None = Depends(owned_account)):
+    return await _respond(account, workbench.get_notice_menus)
+
+
+@router.get("/{account_id}/notices/{session_id}")
+async def notices(session_id: str, cursor: int | None = None, account: XYAccount | None = Depends(owned_account)):
+    async def action(acc: XYAccount):
+        client = get_im_session_manager().clients.get(acc.account_id)
+        if not client or not client.is_connected:
+            raise WorkbenchError("账号未连接，请稍后再试")
+        return await workbench.get_notices(client, session_id, cursor)
+    return await _respond(account, action)
+
+
 @router.get("/{account_id}/{cid}/panel")
 async def panel(cid: str, item_id: str = "", account: XYAccount | None = Depends(owned_account)):
     return await _respond(account, lambda a: workbench.get_panel(a, cid, item_id))

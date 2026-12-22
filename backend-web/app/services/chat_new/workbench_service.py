@@ -16,6 +16,9 @@ from sqlalchemy import update
 from common.db.session import async_session_maker
 from common.models import XYAccount
 from common.services.xianyu_mtop import mtop_call
+from common.utils.xianyu_message_parser import load_content_json
+
+from .rich_content import parse_notice_card
 
 _ORIGIN = "https://seller.goofish.com"
 _REFERER = "https://seller.goofish.com/?site=COMMONPRO"
@@ -144,6 +147,35 @@ def _item(item: dict) -> dict:
         "pic": _https(item.get("absoluteMajorPicture")),
         "price": str(item.get("reservePrice") or ""),
     }
+
+
+async def get_notice_menus(account: XYAccount) -> list[dict]:
+    """通知中心的分类，每一类对应一个会话；有下级的（交易履约、违规处理…）展开成一组"""
+    data = await _call(account, "mtop.taobao.idlemessage.pc.notify.sessions.list", {})
+    menus = []
+    for group in _list(data.get("notifyInfoList")):
+        children = [_notice_menu(child) for child in _list(group.get("children"))]
+        menus.append({**_notice_menu(group), "children": [child for child in children if child["sessionId"]]})
+    return [menu for menu in menus if menu["sessionId"] or menu["children"]]
+
+
+def _notice_menu(raw: dict) -> dict:
+    return {"key": str(raw.get("key") or ""), "title": raw.get("title") or "", "sessionId": str(raw.get("sessionId") or "")}
+
+
+async def get_notices(client: Any, session_id: str, cursor: int | None) -> dict:
+    """某一类通知，最新的在前；只读，不会把闲鱼上的通知标成已读"""
+    body = await client.get_messages(session_id, start_timestamp=cursor, limit=30)
+    if body.get("reason"):
+        raise WorkbenchError(str(body.get("developerMessage") or body["reason"]))
+    notices = []
+    for model in _list(body.get("userMessageModels")):
+        message = _dict(_dict(model).get("message"))
+        custom = _dict(_dict(message.get("content")).get("custom"))
+        notice = parse_notice_card(load_content_json(custom.get("data", "")))
+        if notice:
+            notices.append({"id": str(message.get("messageId") or ""), **notice})
+    return {"notices": notices, "hasMore": body.get("hasMore") in (True, 1), "nextCursor": body.get("nextCursor")}
 
 
 async def set_buyer_remark(account: XYAccount, cid: str, remark: str) -> None:

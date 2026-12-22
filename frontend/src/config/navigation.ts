@@ -36,6 +36,7 @@ import {
   Timer,
   UserCog,
   Users,
+  Megaphone,
 } from 'lucide-react'
 
 export interface NavItem {
@@ -110,7 +111,8 @@ export const mainNavItems: NavEntry[] = [
   { key: 'message-logs', icon: ScrollText, label: '消息日志', path: '/message-logs' },
   { key: 'risk-logs', icon: Shield, label: '风控日志', path: '/risk-logs' },
   { key: 'message-filters', icon: Filter, label: '消息过滤', path: '/message-filters' },
-  { key: 'notification-channels', icon: Bell, label: '通知渠道', path: '/notification-channels' },
+  { key: 'notification-center', icon: Bell, label: '通知中心', path: '/notification-center' },
+  { key: 'notification-channels', icon: Megaphone, label: '通知渠道', path: '/notification-channels' },
   { key: 'message-notifications', icon: MessageCircle, label: '消息通知', path: '/message-notifications' },
   { key: 'blacklist', icon: Ban, label: '黑名单管理', path: '/blacklist' },
   { key: 'personal-settings', icon: UserCog, label: '个人设置', path: '/personal-settings' },
@@ -329,7 +331,7 @@ const RAIL_SECTION_DEFS: RailSectionDef[] = [
   { key: 'product-publish', label: '商品发布', icon: Store, groups: [{ keys: ['product-publish'] }] },
   { key: 'product-monitor', label: '商品监控', icon: PackageSearch, groups: [{ keys: ['product-monitor'] }] },
   { key: 'reply', label: '自动回复', icon: Bot, groups: [{ keys: ['keywords', 'message-filters', 'blacklist'] }] },
-  { key: 'notify', label: '通知', icon: Bell, groups: [{ keys: ['notification-channels', 'message-notifications'] }] },
+  { key: 'notify', label: '通知', icon: Bell, groups: [{ keys: ['notification-center', 'notification-channels', 'message-notifications'] }] },
   {
     key: 'logs',
     label: '日志',

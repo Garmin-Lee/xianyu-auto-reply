@@ -1,0 +1,39 @@
+/* 通知中心：左边分类，右边通知；手机上分类变成一行可以左右滑的按钮 */
+.nc-page { display: flex; flex-direction: column; gap: 16px; }
+.nc-accounts { display: flex; flex-wrap: wrap; gap: 8px; }
+.nc-accounts button {
+  display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px 0 6px; border: 0; border-radius: 999px;
+  background: transparent; box-shadow: inset 0 0 0 1px var(--hair); font-size: 14px; color: var(--shell-ink-2);
+}
+.nc-accounts button:hover { background: var(--shell-hover); }
+.nc-accounts button.is-active { background: rgb(var(--theme-primary-500)); box-shadow: none; color: rgb(var(--theme-on-primary)); }
+.nc-accounts img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; }
+.nc-body { display: flex; align-items: flex-start; gap: 24px; }
+.nc-menu { flex: none; position: sticky; top: 20px; width: 128px; display: flex; flex-direction: column; gap: 2px; }
+.nc-menu p { padding: 14px 12px 4px; font-size: 12px; color: var(--shell-muted); }
+.nc-menu-item { flex: none; height: 34px; padding: 0 12px; border: 0; border-radius: 10px; background: transparent; font-size: 14px; color: var(--shell-ink-2); text-align: left; white-space: nowrap; }
+.nc-menu-item:hover, .nc-menu-item.is-active { background: var(--shell-hover); color: var(--shell-ink); }
+.nc-list { flex: 1; min-width: 0; max-width: 760px; display: flex; flex-direction: column; gap: 12px; }
+.nc-card { padding: 16px 20px; border-radius: 20px; background: rgb(var(--ui-soft) / .7); }
+.nc-card header { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; color: var(--shell-muted); }
+.nc-card h2 { margin-top: 6px; font-size: 16px; font-weight: 600; color: var(--shell-ink); }
+.nc-content { margin-top: 6px; font-size: 14px; line-height: 1.6; color: var(--shell-ink-2); overflow-wrap: anywhere; }
+.nc-item { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding: 8px; border-radius: 14px; background: var(--ui-field); font-size: 13px; }
+.nc-item > img { flex: none; width: 48px; height: 48px; border-radius: 10px; object-fit: cover; }
+.nc-item > div { min-width: 0; }
+.nc-item b { display: block; font-weight: 400; color: var(--shell-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nc-item span { display: flex; align-items: center; gap: 6px; margin-top: 4px; color: var(--shell-muted); }
+.nc-item span img { width: 16px; height: 16px; border-radius: 50%; object-fit: cover; }
+.nc-card > a { display: inline-flex; align-items: center; margin-top: 12px; font-size: 13px; color: #2563eb; }
+.dark .nc-card > a { color: #7ab0ff; }
+.nc-card > a:hover { text-decoration: underline; }
+.nc-card > a svg { width: 14px; height: 14px; }
+.nc-empty { display: grid; place-items: center; padding: 64px 0; font-size: 14px; color: var(--shell-muted); }
+@media (max-width: 767px) {
+  .nc-body { flex-direction: column; gap: 12px; }
+  .nc-menu { position: static; width: 100%; flex-direction: row; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+  .nc-menu::-webkit-scrollbar { display: none; }
+  .nc-menu p { display: none; }
+  .nc-menu-item { border-radius: 999px; }
+  .nc-list { width: 100%; }
+}

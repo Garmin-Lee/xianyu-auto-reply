@@ -24,6 +24,7 @@ const Keywords = React.lazy(() => import('@/pages/keywords/Keywords').then(m => 
 const About = React.lazy(() => import('@/pages/about/About').then(m => ({ default: m.About })))
 const PublicAbout = React.lazy(() => import('@/pages/about/PublicAbout').then(m => ({ default: m.PublicAbout })))
 const Disclaimer = React.lazy(() => import('@/pages/disclaimer/Disclaimer').then(m => ({ default: m.Disclaimer })))
+const NotificationCenter = React.lazy(() => import('@/pages/notifications/NotificationCenter').then(m => ({ default: m.NotificationCenter })))
 const NotificationChannels = React.lazy(() => import('@/pages/notifications/NotificationChannels').then(m => ({ default: m.NotificationChannels })))
 const MessageNotifications = React.lazy(() => import('@/pages/notifications/MessageNotifications').then(m => ({ default: m.MessageNotifications })))
 const Settings = React.lazy(() => import('@/pages/settings/Settings').then(m => ({ default: m.Settings })))
@@ -331,6 +332,7 @@ function App() {
             <Route path="message-filters" element={<MessageFilters />} />
             {/* 在线聊天由 MainLayout 直接渲染以实现 KeepAlive，此处仅保留路由占位 */}
             <Route path="online-chat-new" element={<></>} />
+            <Route path="notification-center" element={<NotificationCenter />} />
             <Route path="notification-channels" element={<NotificationChannels />} />
             <Route path="message-notifications" element={<MessageNotifications />} />
             <Route path="item-search" element={<ItemSearch />} />
