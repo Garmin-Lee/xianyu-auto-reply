@@ -4,7 +4,7 @@ import type { ApiResponse } from '@/types'
 
 export interface SystemAlert {
   id: string
-  kind: 'account' | 'order'
+  kind: 'account' | 'order' | 'refund'
   title: string
   detail: string
 }

@@ -1,0 +1,32 @@
+/* 退款处理 */
+.rf-page { display: flex; flex-direction: column; gap: 16px; }
+.rf-page .page-header { margin-bottom: 0; }
+.rf-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+.rf-tabs button { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; font-size: 14px; color: var(--shell-muted); }
+.rf-tabs button:hover { color: var(--shell-ink); }
+.rf-tabs button.is-active { background: var(--shell-hover); color: var(--shell-ink); }
+.rf-tabs span { font-size: 12px; opacity: .7; }
+.rf-error { font-size: 13px; color: #dc2626; }
+.rf-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr)); gap: 12px; align-items: start; }
+.rf-card { display: flex; flex-direction: column; gap: 14px; padding: 16px 20px; border-radius: 20px; background: rgb(var(--ui-soft) / .7); }
+.rf-card header { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--shell-muted); }
+.rf-account { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.rf-account img { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; }
+.rf-left { flex: none; }
+.rf-left.is-urgent { color: #dc2626; font-weight: 500; }
+.dark .rf-left.is-urgent, .dark .rf-error { color: #f87171; }
+.rf-goods { display: flex; gap: 12px; }
+.rf-goods > img { flex: none; width: 64px; height: 64px; border-radius: 12px; object-fit: cover; }
+.rf-goods > div { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-size: 13px; color: var(--shell-muted); }
+.rf-goods b { width: 100%; font-size: 14px; font-weight: 500; color: var(--shell-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rf-goods strong { flex: none; font-size: 18px; font-weight: 600; color: #ef4444; }
+.rf-card-state { padding: 0 8px; border-radius: 999px; background: var(--shell-hover); font-size: 12px; line-height: 20px; }
+.rf-card-state.is-used { background: rgb(239 68 68 / .1); color: #dc2626; }
+.rf-card-state.is-unused { background: rgb(34 197 94 / .12); color: #16a34a; }
+.dark .rf-card-state.is-used { color: #f87171; }
+.dark .rf-card-state.is-unused { color: #4ade80; }
+.rf-card dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; font-size: 13px; }
+.rf-card dt { color: var(--shell-muted); }
+.rf-card dd { min-width: 0; color: var(--shell-ink); overflow-wrap: anywhere; }
+.rf-card footer { display: flex; justify-content: flex-end; gap: 8px; }
+.rf-empty { grid-column: 1 / -1; display: grid; place-items: center; padding: 64px 0; font-size: 14px; color: var(--shell-muted); }

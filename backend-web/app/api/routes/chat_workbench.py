@@ -18,9 +18,9 @@ from app.api.deps import get_current_active_user, get_db_session
 from app.api.routes.chat_new_image import _get_owned_chat_account
 from app.services.chat_new import file_service, get_im_session_manager, workbench_service as workbench
 from app.services.chat_new.workbench_service import WorkbenchError
+from app.services.refund_board import card_state
 from common.models import User, XYAccount, XYOrder
 from common.schemas.common import ApiResponse
-from common.services.refund_cancel_service import KEPT_USED_NOTE
 
 router = APIRouter(prefix="/chat-new/workbench")
 
@@ -129,15 +129,7 @@ async def _attach_local(db: AsyncSession, account: XYAccount, items: list[dict])
         row = local.get(item["orderNo"])
         item["deliveryFail"] = (row.delivery_fail_reason or "") if row else ""
         item["cardOnlyDelivered"] = bool(row and row.card_only_delivered)
-        item["cardState"] = _card_state(row) if row and item["inRefund"] else ""
-
-
-def _card_state(row: XYOrder) -> str:
-    """退款中的订单，卡密有没有用过（来自「退款自动禁用卡密」的结果）"""
-    reason = row.unregister_error_reason or ""
-    if reason.startswith(KEPT_USED_NOTE):
-        return "used"
-    return "unused" if row.is_unregistered and not reason else ""
+        item["cardState"] = card_state(row) if row and item["inRefund"] else ""
 
 
 # ==================== 订单操作 ====================

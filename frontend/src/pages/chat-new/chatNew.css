@@ -1,16 +1,18 @@
 /* 在线聊天（参照「不背公式」/ ChatGPT 的样式）：
    三栏直接铺在正文的「纸」上，栏与栏之间只有一条 0.5px 细线，没有卡片；
    颜色、圆角跟着外壳的 --shell-* 变量走，深色模式自动跟随。 */
-.cx-page {
+.cx-page, .cx-modal {
   --cx-field: #fff;
   --cx-accent: rgb(var(--theme-primary-500, 255 230 15));
   --cx-on-accent: rgb(var(--theme-on-primary, 23 23 23));
   --cx-price: #ef4444;
   --cx-soft: color-mix(in srgb, var(--shell-ink) 4%, transparent);
+}
+.cx-page {
   display: flex; flex-direction: column; color: var(--shell-ink); font-size: 14px;
   height: calc(100dvh - var(--tabbar-h) - env(safe-area-inset-bottom)); min-height: 420px;
 }
-.dark .cx-page { --cx-field: #2f2f2f; }
+.dark .cx-page, .dark .cx-modal { --cx-field: #2f2f2f; }
 .cx-page button:focus-visible { outline: 2px solid var(--shell-ink); outline-offset: 1px; }
 
 /* ---------- 窄屏切换按钮 ---------- */

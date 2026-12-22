@@ -24,6 +24,7 @@ const Keywords = React.lazy(() => import('@/pages/keywords/Keywords').then(m => 
 const About = React.lazy(() => import('@/pages/about/About').then(m => ({ default: m.About })))
 const PublicAbout = React.lazy(() => import('@/pages/about/PublicAbout').then(m => ({ default: m.PublicAbout })))
 const Disclaimer = React.lazy(() => import('@/pages/disclaimer/Disclaimer').then(m => ({ default: m.Disclaimer })))
+const Refunds = React.lazy(() => import('@/pages/refunds/Refunds').then(m => ({ default: m.Refunds })))
 const NotificationCenter = React.lazy(() => import('@/pages/notifications/NotificationCenter').then(m => ({ default: m.NotificationCenter })))
 const NotificationChannels = React.lazy(() => import('@/pages/notifications/NotificationChannels').then(m => ({ default: m.NotificationChannels })))
 const MessageNotifications = React.lazy(() => import('@/pages/notifications/MessageNotifications').then(m => ({ default: m.MessageNotifications })))
@@ -325,6 +326,7 @@ function App() {
             <Route path="accounts/shared-scan" element={<SharedScanManager />} />
             <Route path="items" element={<Items />} />
             <Route path="orders" element={<Orders />} />
+            <Route path="refunds" element={<Refunds />} />
             <Route path="keywords" element={<Keywords />} />
             <Route path="message-logs" element={<AutoReplyLogs />} />
             <Route path="account-login-logs" element={<Navigate to="/admin/account-login-logs" replace />} />

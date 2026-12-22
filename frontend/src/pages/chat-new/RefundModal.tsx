@@ -12,7 +12,7 @@ import { cn } from '@/utils/cn'
 interface RefundModalProps {
   accountId: string
   buyerName: string
-  order: WorkbenchOrder
+  order: Pick<WorkbenchOrder, 'orderNo' | 'cardState' | 'refund'>
   onClose: () => void
   onDone: (message: string) => void
   onError: (message: string) => void

@@ -1,7 +1,7 @@
-"""异常提醒：账号收不到闲鱼消息、付了款的订单没有发出去。"""
+"""异常提醒：账号收不到闲鱼消息、付了款的订单没有发出去、用过卡密的退款快要自动退。"""
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends
 from loguru import logger
@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api import deps
 from app.core.config import get_settings
 from app.core.http_client import get_http_client
+from app.services.refund_board import refund_board
 from common.models.user import User
 from common.models.xy_account import XYAccount
 from common.models.xy_order import XYOrder
@@ -22,6 +23,7 @@ router = APIRouter()
 OFFLINE_SECONDS = 60  # 断开不到一分钟的一般会自己连上，不提醒
 STUCK_MINUTES = 2
 LOOKBACK_DAYS = 2
+REFUND_WARN_HOURS = 24
 
 
 async def _offline_accounts() -> dict[str, dict] | None:
@@ -33,6 +35,24 @@ async def _offline_accounts() -> dict[str, dict] | None:
     except Exception as e:
         logger.warning(f"查询账号连接状态失败: {e}")
         return None
+
+
+def _refund_alerts(now: datetime) -> list[dict]:
+    """没用过的卡密申请时已禁用，等闲鱼自动退就行，不提醒"""
+    alerts = []
+    for refund in refund_board.current_or_refresh():
+        if refund["cardState"] == "unused" or not refund["canAgree"] or not refund["deadline"]:
+            continue
+        minutes = int((datetime.strptime(refund["deadline"], "%Y-%m-%d %H:%M") - now).total_seconds() // 60)
+        if not 0 < minutes <= REFUND_WARN_HOURS * 60:
+            continue
+        left = f"{minutes // 60} 小时" if minutes >= 60 else f"{minutes} 分钟"
+        alerts.append({
+            "id": f"refund:{refund['refundId']}", "kind": "refund",
+            "title": f"「{refund['accountName']}」有退款还没处理，{left}后自动退",
+            "detail": f"¥{refund['fee']}，卡密{'已使用' if refund['cardState'] == 'used' else '不确定有没有用过'}，订单 {refund['orderNo']}",
+        })
+    return alerts
 
 
 @router.get("/alerts", response_model=ApiResponse)
@@ -79,4 +99,4 @@ async def get_alerts(
                 f"订单 {order.order_no}", order.spec_value, order.delivery_fail_reason or "系统还没有发货记录",
             ])),
         })
-    return ApiResponse(success=True, data=alerts)
+    return ApiResponse(success=True, data=alerts + _refund_alerts(now))

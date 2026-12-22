@@ -297,17 +297,24 @@ async def list_active_refunds(account: XYAccount) -> dict[str, dict]:
             order_no, refund_id = str(common.get("orderId") or ""), str(info.get("refundId") or "")
             if not order_no or not refund_id:
                 continue
-            codes = {
-                button.get("code") for button in _list(_dict(item.get("rightVO")).get("btnList"))
+            buttons = {
+                button.get("code"): button for button in _list(_dict(item.get("rightVO")).get("btnList"))
                 if isinstance(button, dict)
             }
+            reject = _dict(_dict(_dict(buttons.get("rejectApply")).get("clickEvent")).get("data")).get("url")
+            goods = _dict(item.get("itemVO"))
             refunds[order_no] = {
                 "refundId": refund_id,
                 "fee": str(_dict(item.get("priceVO")).get("refundFee") or ""),
                 "reason": info.get("reason") or "",
                 "status": info.get("refundStatus") or "",
                 "createTime": info.get("gmtCreate") or "",
-                "canAgree": bool(codes & _AGREE_REFUND_CODES),
+                "canAgree": bool(buttons.keys() & _AGREE_REFUND_CODES),
+                "statusDesc": info.get("refundStatusDesc") or "",
+                "rejectUrl": str(reject) if str(reject or "").startswith("https://") else "",
+                "title": goods.get("title") or "",
+                "pic": _https(goods.get("itemPicUrl")),
+                "buyerName": _dict(item.get("buyerInfoVO")).get("userNick") or "",
             }
     return refunds
 
