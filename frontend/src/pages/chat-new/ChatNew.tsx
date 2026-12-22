@@ -62,9 +62,6 @@ const canRecallMessage = (message: ChatMessage) =>
 const ORDER_TAG_TONE: Record<string, string> = { '1': 'is-wait', '10': 'is-ok' }
 /** 上次看的账号，打开页面时先显示它 */
 const LAST_ACCOUNT_KEY = 'xy-chat-account'
-/** 账号掉线后自动重连的间隔和连续失败上限 */
-const RECONNECT_INTERVAL_MS = 60_000
-const RECONNECT_MAX_FAILURES = 3
 
 const convName = (conv: Conversation) => conv.otherUserName || conv.otherUserId || '未知用户'
 
@@ -422,7 +419,9 @@ export function ChatNew() {
     }
   }, [addToast])
 
-  // ==================== 自动连接 ====================
+  // ==================== 账号连接 ====================
+  // 服务器启动后会自动连上所有账号并保持在线，这里平时直接用；
+  // 只有服务刚重启、还没连上时，才由页面催一次。
   /** 连接一个账号，成功返回 true；自动连接失败不弹提示，列表里会显示「未连接」 */
   const connect = useCallback(async (accountId: string, silent: boolean): Promise<boolean> => {
     if (connectingRef.current.has(accountId)) return false
@@ -457,7 +456,7 @@ export function ChatNew() {
     if (acc.connected || await connect(acc.account_id, false)) openAccount(acc.account_id)
   }
 
-  // 打开页面：先显示上次看的账号，再依次把其他账号也连上
+  // 打开页面：先显示上次看的账号，再订阅所有账号的新消息（掉线的由服务器重连，连上后自动恢复）
   const autoStartedRef = useRef(false)
   useEffect(() => {
     if (autoStartedRef.current || accounts.length === 0) return
@@ -470,22 +469,9 @@ export function ChatNew() {
         const online = acc.connected || await connect(acc.account_id, true)
         if (online && !activeAccountIdRef.current) openAccount(acc.account_id)
       }
+      setWsAccountIds((prev) => [...new Set([...prev, ...queue.map((acc) => acc.account_id)])])
     })()
   }, [accounts, connect, openAccount])
-
-  // 掉线的账号每分钟自动重连一次，连续失败三次就停，等手动点
-  const reconnectFailuresRef = useRef<Record<string, number>>({})
-  useEffect(() => {
-    const timer = window.setInterval(async () => {
-      if (document.hidden) return
-      for (const acc of accountsRef.current) {
-        const failures = reconnectFailuresRef.current[acc.account_id] || 0
-        if (acc.connected || acc.status !== 'active' || failures >= RECONNECT_MAX_FAILURES) continue
-        reconnectFailuresRef.current[acc.account_id] = await connect(acc.account_id, true) ? 0 : failures + 1
-      }
-    }, RECONNECT_INTERVAL_MS)
-    return () => window.clearInterval(timer)
-  }, [connect])
 
   // 昨天的接待数据、闲鱼表情
   useEffect(() => {

@@ -167,6 +167,11 @@ async def lifespan(app: FastAPI):
             logger.error(f"启动 Goofish 定时采集任务失败: {e}")
     else:
         logger.info("已禁用自动启动Goofish定时采集任务（AUTO_START_CRAWL_JOBS=false）")
+
+    # 在线聊天：连上所有启用的账号并保持在线
+    from app.services.chat_new import get_im_session_manager
+    chat_manager = get_im_session_manager()
+    chat_keep_alive_task = asyncio.create_task(chat_manager.keep_connected())
     
     try:
         yield
@@ -175,9 +180,9 @@ async def lifespan(app: FastAPI):
             logger.info(f"{settings.project_name} 关闭中...")
 
             # 停止所有在线聊天IM会话
+            chat_keep_alive_task.cancel()
+            await asyncio.gather(chat_keep_alive_task, return_exceptions=True)
             try:
-                from app.services.chat_new import get_im_session_manager
-                chat_manager = get_im_session_manager()
                 await chat_manager.disconnect_all()
                 logger.info("所有在线聊天IM会话已停止")
             except Exception as e:

@@ -7,9 +7,11 @@ IM会话管理器
 3. 断开指定账号连接
 4. 从数据库获取账号Cookie
 5. 管理前端WebSocket客户端，将IM推送消息转发给前端
+6. 服务启动后自动连上所有启用的账号并保持在线，打开聊天页时不用再等连接
 """
 import asyncio
 import json
+import time
 from typing import Any, Callable, Dict, List, Optional, Set
 
 from loguru import logger
@@ -18,8 +20,16 @@ from starlette.websockets import WebSocket
 
 from common.db.session import async_session_maker
 from common.models import XYAccount
+from common.utils.cookie_refresh import is_account_session_cooled
 
 from .im_client import GoofishImClient
+
+
+# 每隔多久检查一次哪些账号掉线了
+KEEP_ALIVE_INTERVAL = 30
+# 连接失败后等多久再试：第一次 1 分钟，之后翻倍，最长 30 分钟
+RETRY_DELAY = 60
+MAX_RETRY_DELAY = 1800
 
 
 class ImSessionManager:
@@ -33,6 +43,10 @@ class ImSessionManager:
         self._lock = asyncio.Lock()
         # 前端 WebSocket 客户端: account_id -> Set[WebSocket]
         self._ws_clients: Dict[str, Set[WebSocket]] = {}
+        # 保持在线：连续失败次数、下次可以重试的时间、上次检查时就已掉线的账号
+        self._failures: Dict[str, int] = {}
+        self._retry_at: Dict[str, float] = {}
+        self._offline_seen: Set[str] = set()
 
     @classmethod
     def get_instance(cls) -> "ImSessionManager":
@@ -85,6 +99,54 @@ class ImSessionManager:
             # 连接成功后，如果有前端WS客户端在等待，挂载推送回调
             await self._setup_push_callback_after_connect(account_id, client)
             return client
+
+    # ==================== 保持在线 ====================
+
+    async def keep_connected(self) -> None:
+        """常驻任务：服务启动后连上所有启用的账号，掉线自动重连"""
+        while True:
+            try:
+                await self._connect_offline_accounts()
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                logger.error(f"检查在线聊天连接失败: {e}")
+            await asyncio.sleep(KEEP_ALIVE_INTERVAL)
+
+    async def _connect_offline_accounts(self) -> None:
+        async with async_session_maker() as db:
+            rows = (await db.execute(
+                select(XYAccount.account_id, XYAccount.status)
+                .where(XYAccount.cookie.isnot(None), XYAccount.cookie != "")
+                .order_by(XYAccount.id)
+            )).all()
+
+        # 账号已删除或退出登录的，断开连接
+        for account_id in set(self.clients) - {row.account_id for row in rows}:
+            await self.disconnect(account_id)
+
+        for account_id in [row.account_id for row in rows if row.status == "active"]:
+            client = self.clients.get(account_id)
+            if client and client.is_connected:
+                self._failures.pop(account_id, None)
+                self._retry_at.pop(account_id, None)
+                self._offline_seen.discard(account_id)
+                continue
+            if client and account_id not in self._offline_seen:
+                # 客户端可能正在自己刷新令牌重连，等到下一次检查还没恢复再处理
+                self._offline_seen.add(account_id)
+                continue
+            if time.monotonic() < self._retry_at.get(account_id, 0) or is_account_session_cooled(account_id):
+                continue
+            try:
+                await self.get_or_connect(account_id)
+                logger.info(f"【{account_id}】在线聊天已自动连接")
+            except Exception as e:
+                failures = self._failures.get(account_id, 0) + 1
+                delay = min(RETRY_DELAY * 2 ** (failures - 1), MAX_RETRY_DELAY)
+                self._failures[account_id] = failures
+                self._retry_at[account_id] = time.monotonic() + delay
+                logger.warning(f"【{account_id}】在线聊天自动连接失败（第{failures}次），{delay}秒后重试: {e}")
 
     async def disconnect(self, account_id: str):
         """
