@@ -28,7 +28,7 @@ from app.services.account_service import AccountService
 from app.services.chat_new import get_im_session_manager
 from app.services.chat_new.avatar_service import get_user_info, AVATAR_CACHE_PREFIX, AVATAR_CACHE_TTL
 from app.services.chat_new.official_blacklist_service import official_blacklist_request
-from app.services.chat_new.rich_content import parse_rich_content
+from app.services.chat_new.rich_content import is_notice_session, parse_rich_content
 from common.db.redis_client import get_redis_client
 from common.models import User, XYAccount
 from common.schemas.common import ApiResponse
@@ -319,8 +319,10 @@ async def get_conversations(
                 cached_avatar = cached_data.get("avatar", "")
                 conv_nick = c.get("otherUserName", "")  # 从会话列表 reminderTitle 提取的
 
-                # 昵称优先级：会话列表有效昵称 > 缓存昵称
-                if _is_valid_nick(conv_nick):
+                # 昵称优先级：会话列表有效昵称 > 缓存昵称；会话列表里打码的（x***0）用缓存里完整的
+                if "***" in conv_nick and cached_nick and "***" not in cached_nick:
+                    c["otherUserName"] = cached_nick
+                elif _is_valid_nick(conv_nick):
                     # 会话列表有有效昵称
                     # 如果缓存无昵称或缓存昵称带***而会话列表不带，则更新缓存
                     if not cached_nick or ("***" in cached_nick and "***" not in conv_nick):
@@ -689,6 +691,8 @@ def _parse_conversation(conv: dict, myid: str) -> dict | None:
                 last_ext = json.loads(last_ext)
             except (json.JSONDecodeError, TypeError):
                 last_ext = {}
+        if is_notice_session(last_ext):
+            return None
         sender_user_id_raw = last_ext.get("senderUserId", "") if isinstance(last_ext, dict) else ""
         sender_user_id = str(sender_user_id_raw).split("@")[0] if "@" in str(sender_user_id_raw) else str(sender_user_id_raw)
         reminder_title = last_ext.get("reminderTitle", "") if isinstance(last_ext, dict) else ""
@@ -822,6 +826,8 @@ def _parse_message(model: dict, myid: str) -> dict | None:
             "images": msg_images,
             "card": rich["card"] if rich else None,
             "time": msg_time,
+            # 自己发的消息：没有人未读就是对方已读
+            "read": is_self and message.get("unreadCount") == 0,
         }
     except Exception as e:
         logger.warning(f"解析消息失败: {e}")

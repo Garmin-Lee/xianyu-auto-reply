@@ -4,7 +4,7 @@
  * 数据来自闲鱼卖家工作台；账号没有开通鱼小铺、拿不到工作台订单时，改用本系统记录的订单。
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Copy, Loader2, Pencil, RefreshCw } from 'lucide-react'
+import { Copy, Loader2, MoreHorizontal, Pencil, RefreshCw } from 'lucide-react'
 import { getCustomerOrders, type Conversation } from '@/api/chatNew'
 import {
   getBuyerItems, getOrders, getPanel, remindReceive, saveBuyerRemark, saveOrderMemo,
@@ -31,9 +31,13 @@ interface BuyerPanelProps {
 
 const ORDER_TABS = [
   ['ALL', '全部'], ['NOT_PAY', '待付款'], ['NOT_SHIP', '待发货'], ['SHIPPED', '已发货'],
-  ['REFUND', '退款中'], ['TRADE_SUCCESS', '交易成功'], ['TRADE_CLOSED', '交易关闭'],
+  ['REFUND', '退款中'], ['TRADE_CLOSED', '交易关闭'], ['TRADE_SUCCESS', '交易成功'],
 ] as const
+/** 一行放不下的收进「···」 */
+const VISIBLE_ORDER_TABS = 5
 const ITEM_TABS = [['current', '当前宝贝'], ['collect', '收藏宝贝'], ['chat', '咨询过的宝贝']] as const
+
+type OrderTab = (typeof ORDER_TABS)[number][0]
 
 const errorText = (e: unknown) => (e instanceof Error && e.message) || '操作失败'
 const itemUrl = (itemId: string) => `https://www.goofish.com/item?id=${itemId}`
@@ -163,6 +167,42 @@ function Tabs<T extends string>({ items, value, onChange }: {
   )
 }
 
+/** 订单标签：前几个直接显示，其余在「···」里；选中「···」里的就把它放到最后一个位置 */
+function OrderTabs({ value, onChange }: { value: OrderTab; onChange: (key: OrderTab) => void }) {
+  const [open, setOpen] = useState(false)
+  const wrapRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: MouseEvent) => { if (!wrapRef.current?.contains(e.target as Node)) setOpen(false) }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey) }
+  }, [open])
+
+  const first = ORDER_TABS.slice(0, VISIBLE_ORDER_TABS)
+  const picked = ORDER_TABS.slice(VISIBLE_ORDER_TABS).find(([key]) => key === value)
+  const visible = picked ? [...first.slice(0, -1), picked] : first
+  const rest = ORDER_TABS.filter((tab) => !visible.includes(tab))
+  return (
+    <>
+      <Tabs items={visible} value={value} onChange={onChange} />
+      <div className="cx-menu-wrap" ref={wrapRef}>
+        <button type="button" className="cx-icon-btn" title="更多" aria-label="更多" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+          <MoreHorizontal />
+        </button>
+        {open && (
+          <div className="cx-menu" role="menu">
+            {rest.map(([key, label]) => (
+              <button key={key} type="button" role="menuitem" onClick={() => { setOpen(false); onChange(key) }}>{label}</button>
+            ))}
+          </div>
+        )}
+      </div>
+    </>
+  )
+}
+
 function ItemSection({ accountId, conv, current }: { accountId: string; conv: Conversation; current: PanelData['item'] }) {
   const { addToast } = useUIStore()
   const [tab, setTab] = useState<(typeof ITEM_TABS)[number][0]>('current')
@@ -243,7 +283,7 @@ function OrderSection({ accountId, conv, orderSignal, confirm }: {
   confirm: Confirm
 }) {
   const { addToast } = useUIStore()
-  const [tab, setTab] = useState<(typeof ORDER_TABS)[number][0]>('ALL')
+  const [tab, setTab] = useState<OrderTab>('ALL')
   const [orders, setOrders] = useState<WorkbenchOrder[]>([])
   const [page, setPage] = useState(1)
   const [hasMore, setHasMore] = useState(false)
@@ -312,7 +352,7 @@ function OrderSection({ accountId, conv, orderSignal, confirm }: {
   return (
     <section>
       <div className="cx-tabs-row">
-        <Tabs items={ORDER_TABS} value={tab} onChange={setTab} />
+        <OrderTabs value={tab} onChange={setTab} />
         <button type="button" className="cx-icon-btn" onClick={() => load()} disabled={loading} title="刷新订单" aria-label="刷新订单">
           <RefreshCw className={loading ? 'animate-spin' : ''} />
         </button>
@@ -371,7 +411,7 @@ interface OrderCardProps {
 }
 
 const statusTone = (order: WorkbenchOrder) =>
-  order.inRefund ? 'is-danger' : order.status === '交易成功' ? 'is-ok' : /待|已发货/.test(order.status) ? 'is-wait' : ''
+  order.inRefund ? 'is-danger' : order.status === '交易成功' ? 'is-ok' : /待|已发货/.test(order.status) ? 'is-wait' : 'is-off'
 
 function OrderCard({ order, running, ...on }: OrderCardProps) {
   const action = (name: string, label: string, onClick: () => void, tone = '', disabled = false) => (
@@ -393,31 +433,36 @@ function OrderCard({ order, running, ...on }: OrderCardProps) {
   return (
     <article className="cx-order">
       <header>
-        <span className={cn('cx-tag', statusTone(order))}>{order.status}</span>
-        <button type="button" className="cx-order-no" onClick={on.onCopy} title="复制订单编号">
-          <span>{order.orderNo}</span><Copy />
-        </button>
-        <button type="button" className="cx-link" onClick={on.onDetail} disabled={!!running}>详情</button>
+        <div className="cx-order-line">
+          <span className={cn('cx-order-state', statusTone(order))}>{order.status}</span>
+          <button type="button" className="cx-order-no" onClick={on.onCopy} title="复制订单编号">
+            <span><em>订单编号</em>{order.orderNo}</span><Copy />
+          </button>
+          <button type="button" className="cx-link" onClick={on.onDetail} disabled={!!running}>详情</button>
+        </div>
+        <p className="cx-order-times">
+          {order.createTime && <span>下单 {order.createTime}</span>}
+          {order.payTime && <span>付款 {order.payTime}</span>}
+        </p>
       </header>
       <div className="cx-item">
         {order.pic && <span className="cx-item-pic"><img src={order.pic} alt="" /></span>}
         <span className="cx-item-text">
           <span className="cx-item-title">{order.title}</span>
-          {order.spec && <span className="cx-item-stats">{order.spec}</span>}
+          {order.spec && <span className="cx-item-stats">规格: {order.spec}</span>}
         </span>
-        <span className="cx-item-side"><b>¥{order.price}</b><small>×{order.quantity}</small></span>
+        <span className="cx-item-side"><b>¥{order.price}</b><small>[共{order.quantity}件]</small></span>
       </div>
       <dl className="cx-facts">
-        <dt>成交价</dt><dd className="cx-price">¥{order.total}</dd>
-        {order.createTime && <><dt>下单</dt><dd>{order.createTime}</dd></>}
-        {order.payTime && <><dt>付款</dt><dd>{order.payTime}</dd></>}
-        {order.consignTime && <><dt>发货</dt><dd>{order.consignTime}</dd></>}
+        <dt>成交价</dt><dd className="cx-price is-lg">¥{order.total}</dd>
+        {order.consignStatus && <><dt>发货状态</dt><dd className="cx-muted">{order.consignStatus}</dd></>}
+        {order.consignTime && <><dt>发货时间</dt><dd>{order.consignTime}</dd></>}
         {refund && <><dt>退款</dt><dd>¥{refund.fee}　{refund.reason}</dd></>}
         {order.cardState && (
           <><dt>卡密</dt><dd className={cn(order.cardState === 'used' && 'cx-danger')}>{order.cardState === 'unused' ? '没用过，已禁用' : '已使用'}</dd></>
         )}
         {order.deliveryFail && <><dt>发货失败</dt><dd className="cx-danger">{order.deliveryFail}</dd></>}
-        <dt>备注</dt><dd><InlineEdit value={order.memo} placeholder="添加备注" onSave={on.onMemo} /></dd>
+        <dt>订单备注</dt><dd><InlineEdit value={order.memo} placeholder="添加备注" onSave={on.onMemo} /></dd>
       </dl>
       {actions.length > 0 && <div className="cx-actions">{actions.map((node, i) => <span key={i}>{node}</span>)}</div>}
     </article>

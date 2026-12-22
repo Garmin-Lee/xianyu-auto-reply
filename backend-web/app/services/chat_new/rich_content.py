@@ -22,6 +22,33 @@ TYPE_FILE = 33
 _BUTTON_UPDATE_KEY = "_CONTENT_MAP_UPDATE_PRE_dxCard.item.main.exContent.button"
 
 
+# 「工作台通知」会话的类型，是闲鱼发给卖家的交易提醒，不是买家，聊天里不显示
+_NOTICE_SESSION_TYPE = "53"
+
+
+def is_notice_session(extension: Any) -> bool:
+    return isinstance(extension, dict) and str(extension.get("sessionType") or "") == _NOTICE_SESSION_TYPE
+
+
+def parse_notice_card(content: Any) -> dict | None:
+    """通知中心的一条通知：交易类带商品和买家，其他是标题加一段文字"""
+    card = _dict(_dict(_dict(_dict(content).get("dxCard")).get("item")).get("main")).get("exContent")
+    if not isinstance(card, dict) or not card.get("title"):
+        return None
+    desc, button = _dict(card.get("descInfo")), _dict(card.get("button"))
+    return {
+        "tag": _text(card.get("tag")),
+        "title": _text(card.get("title")),
+        "content": _text(card.get("content")),
+        "time": _text(card.get("timeString")),
+        "itemTitle": _text(desc.get("firstLineText")),
+        "itemPic": str(desc.get("imgUrl") or "").replace("http://", "https://", 1),
+        "buyerName": _text(desc.get("avatarName")),
+        "buyerAvatar": str(desc.get("avatarUrl") or "").replace("http://", "https://", 1),
+        "url": str(_dict(_dict(button.get("intent")).get("page")).get("pcJumpUrl") or ""),
+    }
+
+
 def _dict(value: Any) -> dict:
     return value if isinstance(value, dict) else {}
 

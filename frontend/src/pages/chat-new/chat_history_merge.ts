@@ -21,7 +21,9 @@ export function mergeMessages(latest: ChatMessage[], existing: ChatMessage[]): C
   const unidentified = new Set<ChatMessage>()
   for (const message of [...latest, ...existing]) {
     if (message.messageId) {
-      if (!identified.has(message.messageId)) identified.set(message.messageId, message)
+      const kept = identified.get(message.messageId)
+      if (!kept) identified.set(message.messageId, message)
+      else if (message.read && !kept.read) identified.set(message.messageId, { ...kept, read: true }) // 已读不会变回未读
     } else {
       unidentified.add(message)
     }

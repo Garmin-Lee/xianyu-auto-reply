@@ -88,6 +88,8 @@ export interface ChatMessage {
   images: string[]
   card?: ChatCard | null
   time: number
+  /** 自己发的消息对方是否已读 */
+  read?: boolean
   /** 发送是否失败（仅本地发送的消息可能为 true） */
   failed?: boolean
   /** 发送失败原因（如被安全拦截的明文文案），用于点击感叹号查看 */
@@ -295,7 +297,9 @@ export const deleteQuickPhrase = async (id: number): Promise<{ success: boolean;
 
 /** WebSocket 推送消息（新消息事件） */
 export interface WsPushMessage {
-  event: 'new_message' | 'connected' | 'pong'
+  event: 'new_message' | 'message_read' | 'connected' | 'pong'
+  /** message_read：对方刚看过的消息 */
+  messageIds?: string[]
   cid?: string
   account_id?: string
   orderTag?: string

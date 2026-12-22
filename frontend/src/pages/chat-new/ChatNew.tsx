@@ -49,7 +49,8 @@ import { QuickPhrasesPanel } from './QuickPhrasesPanel'
 import './chatNew.css'
 
 /** 检查昵称是否为纯数字（如用户ID），纯数字视为无效昵称 */
-const isPureDigits = (name: string) => /^\d+$/.test(name)
+/** 还没拿到真正的昵称：空的、是用户 ID、或者打了码 */
+const lacksName = (name?: string) => !name || /^\d+$/.test(name) || name.includes('***')
 
 const canRecallMessage = (message: ChatMessage) =>
   message.isSelf &&
@@ -292,12 +293,29 @@ export function ChatNew() {
     return [newConv, ...convs]
   }
 
+  // 推送里没有买家资料和商品图：来了新会话就重新拉一次最新的会话，把昵称、头像、商品图补上
+  const newConvTimersRef = useRef<Record<string, number>>({})
+  const completeNewConversation = useCallback((accountId: string) => {
+    window.clearTimeout(newConvTimersRef.current[accountId])
+    newConvTimersRef.current[accountId] = window.setTimeout(() => {
+      getConversations(accountId).then((page) => {
+        const cache = convsCacheRef.current[accountId]
+        if (!cache) return
+        cache.convs = mergeConversations(page.conversations, cache.convs)
+        if (accountId !== activeAccountIdRef.current) return
+        conversationsRef.current = cache.convs
+        setConversations(cache.convs)
+      }).catch(() => {})
+    }, 600)
+  }, [])
+
   const handleWsNewMessage = useCallback((accountId: string, cid: string, msg: ChatMessage, push: WsPushMessage) => {
     const summary = msg.type === 'image' ? '[图片]' : (msg.text || '').slice(0, 50)
     const isActiveAccount = accountId === activeAccountIdRef.current
     const isViewingConv = isActiveAccount && cid === activeCidRef.current
     const conversationCache = convsCacheRef.current[accountId]
     if (conversationCache) {
+      if (!conversationCache.convs.some((c) => c.cid === cid)) completeNewConversation(accountId)
       conversationCache.convs = updateConvList(conversationCache.convs, cid, summary, msg, push)
     }
     let messageCache = msgsCacheRef.current[accountId]?.[cid]
@@ -324,6 +342,15 @@ export function ChatNew() {
         if (msg.card?.kind === 'order' || msg.type === 'system' || push.orderTag) setOrderSignal((n) => n + 1)
       }
     }
+  }, [completeNewConversation])
+
+  // 对方看了消息：当前会话和缓存里的都标成已读
+  const handleWsMessagesRead = useCallback((accountId: string, cid: string, messageIds: string[]) => {
+    const ids = new Set(messageIds)
+    const mark = (msgs: ChatMessage[]) => msgs.map((m) => (ids.has(m.messageId) ? { ...m, read: true } : m))
+    const cache = msgsCacheRef.current[accountId]?.[cid]
+    if (cache) cache.msgs = mark(cache.msgs)
+    if (accountId === activeAccountIdRef.current && cid === activeCidRef.current) setMessages(mark)
   }, [])
 
   // WebSocket 断连时刷新账号状态，保留订阅以等待 IM 临时离线后恢复
@@ -361,6 +388,7 @@ export function ChatNew() {
   useChatNewWs({
     accountIds: wsAccountIds,
     onNewMessage: handleWsNewMessage,
+    onMessagesRead: handleWsMessagesRead,
     onConnected: handleWsConnected,
     onDisconnect: handleWsDisconnect,
   })
@@ -518,7 +546,7 @@ export function ChatNew() {
         if (!info) return conversation
         return { ...conversation,
           otherUserAvatar: conversation.otherUserAvatar || info.avatar,
-          otherUserName: !conversation.otherUserName || isPureDigits(conversation.otherUserName)
+          otherUserName: lacksName(conversation.otherUserName)
             ? info.nick || conversation.otherUserName : conversation.otherUserName }
       })
       const cached = convsCacheRef.current[accountId]
@@ -551,9 +579,7 @@ export function ChatNew() {
   const missingInfoConvs = conversations.filter(
     (c) => {
       if (!c.otherUserId || !c.cid) return false
-      // 昵称有效（非空且非纯数字）且头像存在时无需查询
-      const hasValidName = !!c.otherUserName && !isPureDigits(c.otherUserName)
-      if (c.otherUserAvatar && hasValidName) return false
+      if (c.otherUserAvatar && !lacksName(c.otherUserName)) return false
       // 缓存中已有完整信息则跳过
       const cached = userInfoCacheRef.current[c.otherUserId]
       if (cached && cached.avatar && cached.nick) return false
@@ -596,8 +622,7 @@ export function ChatNew() {
           if (!info) return c
           const updates: Partial<Conversation> = {}
           if (info.avatar && !c.otherUserAvatar) updates.otherUserAvatar = info.avatar
-          // 昵称为空或纯数字时用 API 返回的昵称覆盖
-          if (info.nick && (!c.otherUserName || isPureDigits(c.otherUserName))) updates.otherUserName = info.nick
+          if (info.nick && lacksName(c.otherUserName)) updates.otherUserName = info.nick
           return Object.keys(updates).length > 0 ? { ...c, ...updates } : c
         }),
       )
@@ -752,6 +777,8 @@ export function ChatNew() {
   }
 
   const activeConversation = conversations.find((c) => c.cid === activeCid)
+  const activeAccount = accounts.find((a) => a.account_id === activeAccountId)
+  const selfName = activeAccount?.display_name || activeAccount?.remark || activeAccountId
 
   useEffect(() => {
     let cancelled = false
@@ -1451,50 +1478,67 @@ export function ChatNew() {
                       )}
                       {messages.map((msg, idx) => {
                         const prev = messages[idx - 1]
-                        // 隔了五分钟以上才显示一次时间；同一个人连着发的只在第一条带头像
-                        const showTime = !prev || Math.abs(toTimestampMs(msg.time) - toTimestampMs(prev.time)) > 5 * 60_000
-                        const isFirst = showTime || !prev || prev.isSelf !== msg.isSelf || prev.type === 'system'
+                        const next = messages[idx + 1]
+                        // 同一个人五分钟内连着发的算一组：第一条带头像、名字、时间，已读状态变了或到最后一条才显示
+                        const isGap = !prev || Math.abs(toTimestampMs(msg.time) - toTimestampMs(prev.time)) > 5 * 60_000
+                        const isFirst = isGap || prev.isSelf !== msg.isSelf || prev.type === 'system'
+                        const name = msg.isSelf ? selfName : convName(activeConversation)
+                        const showRead = msg.isSelf && !msg.failed &&
+                          !(next?.isSelf && next.type !== 'system' && !next.failed && !!next.read === !!msg.read)
+                        const avatar = (
+                          <span className="cx-msg-avatar">
+                            {isFirst && <Avatar src={msg.isSelf ? activeAccount?.avatar : activeConversation.otherUserAvatar} name={name} />}
+                          </span>
+                        )
                         return (
                           <Fragment key={msg.messageId || idx}>
-                            {showTime && <div className="cx-time">{formatTime(msg.time)}</div>}
+                            {msg.type === 'system' && isGap && <div className="cx-time">{formatTime(msg.time)}</div>}
                             {msg.type === 'system' ? (
                               <div className="cx-system">{msg.text}</div>
                             ) : (
                               <div className={cn('cx-msg', msg.isSelf ? 'is-self' : 'is-other', isFirst && 'is-first')}>
-                                {!msg.isSelf && (
-                                  <span className="cx-msg-avatar">
-                                    {isFirst && <Avatar src={activeConversation.otherUserAvatar} name={convName(activeConversation)} />}
-                                  </span>
-                                )}
-                                {canRecallMessage(msg) && (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleRecallMessage(msg)}
-                                    disabled={!!recallingMessageId}
-                                    className="cx-recall"
-                                  >
-                                    {recallingMessageId === msg.messageId ? '撤回中...' : '撤回'}
-                                  </button>
-                                )}
-                                {msg.isSelf && msg.failed && (
-                                  <button
-                                    type="button"
-                                    title={msg.failReason || '发送失败'}
-                                    aria-label="发送失败"
-                                    onClick={() => showError(msg.failReason || '发送失败')}
-                                    className="cx-failed"
-                                  >
-                                    <AlertCircle />
-                                  </button>
-                                )}
-                                <MessageBody
-                                  message={msg}
-                                  emojis={emojiMap}
-                                  timeText={formatTime(msg.time)}
-                                  onImageLoad={keepAtBottom}
-                                  onPreview={setPreviewImage}
-                                  onOpenFile={handleOpenFile}
-                                />
+                                {!msg.isSelf && avatar}
+                                <div className="cx-msg-main">
+                                  {isFirst && (
+                                    <div className="cx-msg-head">
+                                      <span className="cx-msg-name">{name}</span>
+                                      <time>{formatTime(msg.time)}</time>
+                                    </div>
+                                  )}
+                                  <div className="cx-msg-row">
+                                    {canRecallMessage(msg) && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleRecallMessage(msg)}
+                                        disabled={!!recallingMessageId}
+                                        className="cx-recall"
+                                      >
+                                        {recallingMessageId === msg.messageId ? '撤回中...' : '撤回'}
+                                      </button>
+                                    )}
+                                    {msg.isSelf && msg.failed && (
+                                      <button
+                                        type="button"
+                                        title={msg.failReason || '发送失败'}
+                                        aria-label="发送失败"
+                                        onClick={() => showError(msg.failReason || '发送失败')}
+                                        className="cx-failed"
+                                      >
+                                        <AlertCircle />
+                                      </button>
+                                    )}
+                                    <MessageBody
+                                      message={msg}
+                                      emojis={emojiMap}
+                                      timeText={formatTime(msg.time)}
+                                      onImageLoad={keepAtBottom}
+                                      onPreview={setPreviewImage}
+                                      onOpenFile={handleOpenFile}
+                                    />
+                                  </div>
+                                  {showRead && <span className="cx-msg-read">{msg.read ? '已读' : '未读'}</span>}
+                                </div>
+                                {msg.isSelf && avatar}
                               </div>
                             )}
                           </Fragment>

@@ -18,7 +18,7 @@ from loguru import logger
 from common.utils.xianyu_utils import decrypt
 from common.utils.xianyu_message_parser import load_content_json, parse_content_payloads
 
-from .rich_content import parse_rich_content
+from .rich_content import is_notice_session, parse_rich_content
 
 
 class PushMessageParser:
@@ -73,6 +73,8 @@ class PushMessageParser:
             msg_1 = msg.get("1")
             if isinstance(msg_1, dict):
                 msg_10 = msg_1.get("10", {})
+                if is_notice_session(msg_10):
+                    return None
                 if isinstance(msg_10, dict) and msg_10.get("reminderContent") is not None:
                     return self._parse_standard_chat(msg_1, msg_10)
                 # 卡片消息（msg["1"]["6"]["3"] 存在）
@@ -80,9 +82,15 @@ class PushMessageParser:
                 if isinstance(msg_6, dict) and "3" in msg_6:
                     return self._parse_card_chat(msg_1, msg_6)
 
+            receipt = self._parse_read_receipt(msg)
+            if receipt:
+                return receipt
+
             # 卡片更新消息：msg["1"] 为字符串, msg["4"]["reminderContent"]
             if isinstance(msg.get("1"), str) and isinstance(msg.get("4"), dict):
                 msg_4 = msg["4"]
+                if is_notice_session(msg_4):
+                    return None
                 if "reminderContent" in msg_4:
                     return self._parse_card_update(msg, msg_4)
 
@@ -92,6 +100,28 @@ class PushMessageParser:
             return None
 
     # ==================== 内部解析方法 ====================
+
+    @staticmethod
+    def _parse_read_receipt(msg: dict) -> Optional[dict]:
+        """对方看了我们发的消息：1 消息ID、2 接收人数、3 未读人数、4 会话ID；多条时放在 1 的列表里"""
+        items = msg["1"] if isinstance(msg.get("1"), list) else [msg]
+        receipts = [
+            item for item in items
+            if isinstance(item, dict) and isinstance(item.get("1"), str)
+            and isinstance(item.get("2"), int) and isinstance(item.get("3"), int)
+            and "@" in str(item.get("4") or "")
+        ]
+        if not receipts:
+            return None
+        cid = str(receipts[0]["4"]).split("@")[0]
+        return {
+            "event": "message_read",
+            "cid": cid,
+            "messageIds": [
+                item["1"] for item in receipts
+                if item["3"] == 0 and str(item["4"]).split("@")[0] == cid
+            ],
+        }
 
     def _parse_standard_chat(self, msg_1: dict, msg_10: dict) -> Optional[dict]:
         """解析标准聊天推送消息"""
@@ -112,6 +142,8 @@ class PushMessageParser:
             rich = self._decode_rich_content(msg_1, msg_10)
             if rich:
                 text_content, images, msg_type = rich["text"], [], rich["type"]
+                # 卡片和提示的 reminderTitle 是「买家已拍下，待付款」这类标题，不是昵称
+                sender_name = str(msg_10.get("senderNick") or "")
             if not text_content and not images:
                 text_content = reminder
                 msg_type = "text"
@@ -178,7 +210,7 @@ class PushMessageParser:
                 "message": {
                     "messageId": str(msg_1.get("3", "") or ""),
                     "senderId": sender_id,
-                    "senderName": "系统",
+                    "senderName": "",
                     "isSelf": sender_id == self.myid,
                     "type": "card",
                     "text": str(text_content),
@@ -197,14 +229,14 @@ class PushMessageParser:
             sender_id_raw = str(msg_4.get("senderUserId", "") or "")
             # 去掉 @goofish 后缀
             sender_id = sender_id_raw.split("@")[0] if "@" in sender_id_raw else sender_id_raw
-            sender_name = str(msg_4.get("reminderTitle", "") or "系统")
+            title = str(msg_4.get("reminderTitle", "") or "系统")
             cid_raw = str(msg.get("2", ""))
             cid = cid_raw.split("@")[0] if "@" in cid_raw else cid_raw
             msg_time = msg.get("5", 0)
 
             logger.info(
                 f"【{self.account_id}】[推送-卡片更新] cid={cid}, "
-                f"发送者={sender_name}, 内容: {reminder}"
+                f"标题={title}, 内容: {reminder}"
             )
 
             return {
@@ -213,7 +245,7 @@ class PushMessageParser:
                 "message": {
                     "messageId": str(msg.get("3", "") or ""),
                     "senderId": sender_id,
-                    "senderName": sender_name,
+                    "senderName": "",
                     "isSelf": sender_id == self.myid,
                     "type": "text",
                     "text": reminder,

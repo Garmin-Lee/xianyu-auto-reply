@@ -10,7 +10,7 @@
   display: flex; flex-direction: column; color: var(--shell-ink); font-size: 14px;
   height: calc(100dvh - var(--tabbar-h) - env(safe-area-inset-bottom)); min-height: 420px;
 }
-.dark .cx-page { --cx-field: #1e293b; }
+.dark .cx-page { --cx-field: #2f2f2f; }
 .cx-page button:focus-visible { outline: 2px solid var(--shell-ink); outline-offset: 1px; }
 
 /* ---------- 窄屏切换按钮 ---------- */
@@ -203,16 +203,26 @@ button.cx-btn:disabled { cursor: not-allowed; }
 .cx-msg { display: flex; align-items: flex-start; gap: 10px; }
 .cx-msg.is-first:not(:first-child) { margin-top: 10px; }
 .cx-time + .cx-msg.is-first { margin-top: 0; }
-.cx-msg.is-self { justify-content: flex-end; align-items: center; gap: 8px; }
+.cx-msg.is-self { justify-content: flex-end; }
+.cx-msg-main { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; max-width: min(75%, 560px); }
+.cx-msg.is-self .cx-msg-main { align-items: flex-end; }
+.cx-msg-head { display: flex; align-items: baseline; gap: 8px; max-width: 100%; font-size: 12px; line-height: 18px; color: var(--shell-muted); }
+.cx-msg.is-self .cx-msg-head { flex-direction: row-reverse; }
+.cx-msg-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cx-msg-head time { flex: none; }
+.cx-msg-row { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+.cx-msg-read { font-size: 12px; line-height: 16px; color: var(--shell-muted); }
 .cx-msg-avatar { flex: none; width: 32px; }
 .cx-msg-avatar .cx-avatar { width: 32px; height: 32px; font-size: 13px; }
-.cx-bubble { min-width: 0; max-width: min(75%, 560px); font-size: 15px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cx-bubble { min-width: 0; font-size: 15px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .cx-msg.is-other .cx-bubble { padding: 4px 0; }
-.cx-msg.is-self .cx-bubble { padding: 8px 16px; border-radius: 20px; background: color-mix(in srgb, var(--shell-ink) 6%, transparent); }
+.cx-msg.is-self .cx-bubble { padding: 8px 14px; border-radius: 16px; background: var(--cx-accent); color: var(--cx-on-accent); }
+.cx-msg.is-self.is-first .cx-bubble { border-top-right-radius: 4px; }
+.cx-msg.is-self .cx-bubble a { color: inherit; }
 .cx-msg .cx-bubble.is-image { display: grid; gap: 6px; padding: 0; background: none; }
 .cx-bubble.is-image img { max-width: 100%; max-height: 240px; border-radius: 14px; object-fit: contain; cursor: zoom-in; }
 .cx-page .cx-msg-card {
-  display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: min(300px, 75%); padding: 14px 16px; border: 0; border-radius: 18px;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 300px; max-width: 100%; padding: 14px 16px; border: 0; border-radius: 18px;
   background: var(--cx-soft); text-align: left; font-size: 14px; line-height: 1.5; color: var(--shell-ink);
 }
 .cx-msg-card b { font-weight: 500; }
@@ -273,7 +283,7 @@ button.cx-btn:disabled { cursor: not-allowed; }
 .cx-pop.is-emoji .cx-empty { grid-column: 1 / -1; }
 
 /* ---------- 买家信息 ---------- */
-.cx-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.cx-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; container-type: inline-size; }
 .cx-scroll > section { padding: 14px 16px; }
 .cx-scroll > section + section { border-top: .5px solid var(--hair); padding-top: 4px; }
 .cx-line-tabs { flex: 1; min-width: 0; display: flex; gap: 18px; overflow-x: auto; scrollbar-width: none; }
@@ -288,7 +298,8 @@ button.cx-btn:disabled { cursor: not-allowed; }
 .cx-line-tabs.is-main { flex: none; gap: 0; padding: 6px 16px 0; border-bottom: .5px solid var(--hair); }
 .cx-page .cx-line-tabs.is-main button { flex: 1; height: 46px; font-size: 14px; }
 .cx-line-tabs.is-main button.is-active::after { left: 20%; right: 20%; bottom: 0; }
-.cx-tabs-row { display: flex; align-items: center; gap: 8px; }
+.cx-tabs-row { display: flex; align-items: center; gap: 0; }
+.cx-tabs-row .cx-line-tabs { gap: 14px; }
 
 .cx-buyer-head { display: flex; align-items: center; gap: 8px; min-height: 30px; }
 .cx-buyer-head > img { flex: none; width: 28px; height: 28px; border-radius: 50%; object-fit: cover; }
@@ -327,18 +338,30 @@ a.cx-item:hover .cx-item-title { text-decoration: underline; }
 .cx-thumbs img { width: 100%; aspect-ratio: 1; border-radius: 10px; object-fit: cover; }
 
 /* ---------- 订单、短语 ---------- */
-.cx-order { padding: 12px 0; }
-.cx-order + .cx-order { border-top: .5px solid var(--hair); }
-.cx-order header { display: flex; align-items: center; gap: 8px; }
+.cx-order { padding: 0 0 16px; }
+.cx-order + .cx-order { padding-top: 4px; }
+.cx-order header { margin: 4px -16px 8px; padding: 10px 16px; background: var(--cx-soft); }
+.cx-order-line { display: flex; align-items: center; gap: 8px; }
+.cx-order-state { flex: none; padding: 0 8px; border-radius: 999px; background: #f97316; font-size: 12px; font-weight: 500; line-height: 20px; color: #fff; }
+.cx-order-state.is-ok { background: #16a34a; }
+.cx-order-state.is-danger { background: #ef4444; }
+.cx-order-state.is-off { background: #9ca3af; }
+.cx-order-no em { font-style: normal; }
+@container (max-width: 380px) { .cx-order-no em { display: none; } .cx-tabs-row .cx-line-tabs { gap: 10px; } }
+.cx-order-times { display: flex; flex-wrap: wrap; gap: 0 12px; margin-top: 4px; font-size: 12px; line-height: 18px; color: var(--shell-muted); }
+.cx-order .cx-facts { gap: 6px 14px; margin-top: 8px; padding-top: 12px; border-top: .5px solid var(--hair); }
+.cx-order .cx-item-title { font-size: 14px; font-weight: 500; }
+.cx-order .cx-item-side b { font-size: 15px; }
+.cx-muted { color: var(--shell-muted); }
 .cx-tag { flex: none; padding: 1px 8px; border-radius: 999px; background: var(--cx-soft); font-size: 12px; line-height: 20px; color: var(--shell-muted); }
 .cx-tag.is-danger { background: rgb(239 68 68 / .1); color: #dc2626; }
 .dark .cx-tag.is-danger { color: #f87171; }
-.cx-page .cx-order-no { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; padding: 0; border: 0; background: transparent; font-size: 12px; color: var(--shell-muted); }
-.cx-page .cx-order-no:hover { color: var(--shell-ink); }
+.cx-page .cx-order-no { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; padding: 0; border: 0; background: transparent; font-size: 13px; color: var(--shell-ink); }
 .cx-order-no span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cx-order-no svg { flex: none; width: 12px; height: 12px; }
-.cx-page .cx-link { flex: none; padding: 0; border: 0; background: transparent; font-size: 13px; color: var(--shell-ink-2); }
-.cx-page .cx-link:hover { color: var(--shell-ink); text-decoration: underline; }
+.cx-page .cx-link { flex: none; padding: 0; border: 0; background: transparent; font-size: 13px; font-weight: 500; color: #2563eb; }
+.cx-page .cx-link:hover { text-decoration: underline; }
+.dark .cx-page .cx-link { color: #7ab0ff; }
 .cx-facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 4px 0 0; font-size: 13px; }
 .cx-facts dt { color: var(--shell-muted); }
 .cx-facts dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
@@ -354,7 +377,7 @@ a.cx-item:hover .cx-item-title { text-decoration: underline; }
 
 /* 订单详情弹窗 */
 .cx-modal { width: 100%; max-width: 480px; max-height: 88vh; overflow-y: auto; border-radius: 24px; background: #fff; color: var(--shell-ink); box-shadow: 0 0 0 .5px rgb(0 0 0 / .08), 0 12px 32px rgb(0 0 0 / .16); }
-.dark .cx-modal { background: #1e293b; }
+.dark .cx-modal { background: #2f2f2f; }
 .cx-modal-item { padding: 14px 16px; border-radius: 16px; background: var(--shell-hover); }
 
 .cx-refund { padding: 16px 20px 20px; font-size: 14px; }
