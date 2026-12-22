@@ -141,12 +141,27 @@ class ImSessionManager:
             try:
                 await self.get_or_connect(account_id)
                 logger.info(f"【{account_id}】在线聊天已自动连接")
+                await self._refresh_profile(account_id)
             except Exception as e:
                 failures = self._failures.get(account_id, 0) + 1
                 delay = min(RETRY_DELAY * 2 ** (failures - 1), MAX_RETRY_DELAY)
                 self._failures[account_id] = failures
                 self._retry_at[account_id] = time.monotonic() + delay
                 logger.warning(f"【{account_id}】在线聊天自动连接失败（第{failures}次），{delay}秒后重试: {e}")
+
+    async def _refresh_profile(self, account_id: str) -> None:
+        """连上后更新账号的昵称、头像和鱼小铺等级，失败不影响聊天"""
+        from .workbench_service import refresh_profile  # 该模块依赖账号模型，用到时再导入
+
+        try:
+            async with async_session_maker() as db:
+                account = (await db.execute(
+                    select(XYAccount).where(XYAccount.account_id == account_id)
+                )).scalar_one()
+                db.expunge(account)
+            await refresh_profile(account)
+        except Exception as e:
+            logger.warning(f"【{account_id}】更新账号资料失败: {e}")
 
     async def disconnect(self, account_id: str):
         """

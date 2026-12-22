@@ -32,6 +32,8 @@ class XYAccount(TimestampMixin, Base):
     owner_id: Mapped[int] = mapped_column(BigInteger, index=True, comment="所属用户ID")
     account_id: Mapped[str] = mapped_column(String(80), nullable=False, comment="账号标识")
     display_name: Mapped[str | None] = mapped_column(String(120), comment="显示名称")
+    avatar: Mapped[str | None] = mapped_column(String(500), comment="闲鱼头像")
+    shop_level: Mapped[str | None] = mapped_column(String(10), comment="鱼小铺等级，如 L4")
     unb: Mapped[str | None] = mapped_column(String(64), index=True, comment="UNB标识")
     cookie: Mapped[str] = mapped_column(Text, nullable=False, comment="Cookie信息")
     login_method: Mapped[str] = mapped_column(String(20), nullable=False, comment="登录方式")

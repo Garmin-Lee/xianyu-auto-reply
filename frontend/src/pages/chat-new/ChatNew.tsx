@@ -18,7 +18,6 @@ import {
   sendTextMessage,
   sendImageMessage,
   queryUserInfos,
-  getAccountProfile,
   getQuickPhrases,
   createQuickPhrase,
   updateQuickPhrase,
@@ -34,7 +33,8 @@ import {
   type WsPushMessage,
 } from '@/api/chatNew'
 import {
-  getEmojis, getFileUrl, getStats, markRead, sendFile, sendItem, sendLocation, type ChatEmoji, type SendResult,
+  getEmojis, getFileUrl, getStats, markRead, sendFile, sendItem, sendLocation,
+  type AccountStats, type ChatEmoji, type SendResult,
 } from '@/api/chatWorkbench'
 import { useChatNewWs } from './useChatNewWs'
 import { appendMsg, mergeConversations, mergeMessages, toTimestampMs } from './chat_history_merge'
@@ -82,7 +82,7 @@ export function ChatNew() {
   const connectingRef = useRef(new Set<string>())
   /** 其他账号收到的未读消息数，切过去后清零 */
   const [accountUnread, setAccountUnread] = useState<Record<string, number>>({})
-  const [stats, setStats] = useState<{ responseRate: number | null; receptionCount: number | null } | null>(null)
+  const [stats, setStats] = useState<AccountStats | null>(null)
   const [accountPage, setAccountPage] = useState(1)
   const [accountHasMore, setAccountHasMore] = useState(false)
 
@@ -478,7 +478,11 @@ export function ChatNew() {
     setStats(null)
     if (!activeAccountId) return
     let cancelled = false
-    getStats(activeAccountId).then((data) => { if (!cancelled) setStats(data) }).catch(() => {})
+    getStats(activeAccountId).then((data) => {
+      const { display_name, avatar, shop_level } = data
+      setAccounts((prev) => prev.map((a) => (a.account_id === activeAccountId ? { ...a, display_name, avatar, shop_level } : a)))
+      if (!cancelled) setStats(data)
+    }).catch(() => {})
     if (!emojis.length) getEmojis(activeAccountId).then(setEmojis).catch(() => {})
     return () => { cancelled = true }
   }, [activeAccountId]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -534,13 +538,6 @@ export function ChatNew() {
       }
       if (!result.complete) {
         addToast({ message: `账号 ${accountId} 会话较多，请点击加载更多继续补齐`, type: 'warning' })
-      }
-      if (!append && isActive() && latest[0]?.cid) {
-        getAccountProfile(accountId, latest[0].cid).then((profile) => {
-          if (profile.nick) setAccounts((prev) => prev.map((account) => (
-            account.account_id === accountId ? { ...account, display_name: profile.nick } : account
-          )))
-        }).catch((error: Error) => addToast({ message: error.message, type: 'error' }))
       }
     }).catch((error: Error) => {
       if (isCurrent()) addToast({ message: error.message, type: 'error' })
@@ -1288,9 +1285,17 @@ export function ChatNew() {
                   disabled={connecting}
                   title={[name, acc.account_id, state || '已连接'].join('\n')}
                 >
-                  <i className={cn('cx-dot', acc.connected ? 'is-on' : acc.status !== 'active' && 'is-warn')} />
-                  <span className="cx-row-title">{name}</span>
-                  <span className="cx-row-sub">{state || acc.remark || acc.account_id}</span>
+                  <span className="cx-account-avatar">
+                    <Avatar src={acc.avatar} name={name} />
+                    <i className={cn('cx-dot', acc.connected ? 'is-on' : acc.status !== 'active' && 'is-warn')} />
+                  </span>
+                  <span className="cx-row-text">
+                    <span className="cx-account-name">
+                      <span className="cx-row-title">{name}</span>
+                      {acc.shop_level && <span className="cx-shop-level">鱼小铺 {acc.shop_level.replace(/^L/i, 'Lv')}</span>}
+                    </span>
+                    <span className="cx-row-sub">{[state, acc.account_id, acc.remark].filter(Boolean).join(' · ')}</span>
+                  </span>
                   {unread > 0 && <span className="cx-badge">{unread > 99 ? '99+' : unread}</span>}
                 </button>
               )

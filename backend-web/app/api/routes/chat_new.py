@@ -26,7 +26,7 @@ from pydantic import BaseModel
 from app.api.deps import get_current_active_user, get_db_session
 from app.services.account_service import AccountService
 from app.services.chat_new import get_im_session_manager
-from app.services.chat_new.avatar_service import get_owner_user_info, get_user_info, AVATAR_CACHE_PREFIX, AVATAR_CACHE_TTL
+from app.services.chat_new.avatar_service import get_user_info, AVATAR_CACHE_PREFIX, AVATAR_CACHE_TTL
 from app.services.chat_new.official_blacklist_service import official_blacklist_request
 from app.services.chat_new.rich_content import parse_rich_content
 from common.db.redis_client import get_redis_client
@@ -142,6 +142,8 @@ async def list_accounts(
             item = {
                 "account_id": acc.account_id,
                 "display_name": display_name,
+                "avatar": acc.avatar or "",
+                "shop_level": acc.shop_level or "",
                 "remark": acc.remark or "",
                 "connected": acc.account_id in connected_ids,
                 "status": acc.status or "active",
@@ -614,28 +616,6 @@ async def query_avatars(
 # ==================== 消息解析辅助函数 ====================
 
 
-@router.get("/account-profile/{account_id}")
-async def get_account_profile(
-    account_id: str,
-    cid: str,
-    current_user: User = Depends(get_current_active_user),
-    db: AsyncSession = Depends(get_db_session),
-):
-    """查询并持久化卖家在闲鱼的真实昵称"""
-    query = select(XYAccount).where(XYAccount.account_id == account_id)
-    if not is_admin_user(current_user):
-        query = query.where(XYAccount.owner_id == current_user.id)
-    account = (await db.execute(query)).scalar_one_or_none()
-    if not account or not account.cookie:
-        return ApiResponse(success=False, message="账号不存在或Cookie为空")
-
-    info = await get_owner_user_info(account_id, cid, account.cookie, db)
-    if info and _is_valid_nick(info.get("nick", "")):
-        account.display_name = info["nick"]
-        await db.commit()
-    return ApiResponse(success=True, data=info or {})
-
-
 def _parse_conversation(conv: dict, myid: str) -> dict | None:
     """
     解析单个会话数据
@@ -715,6 +695,10 @@ def _parse_conversation(conv: dict, myid: str) -> dict | None:
         # 只有当最后一条消息的发送者是对方时，reminderTitle 才是对方名称
         # 用 other_user_id 比较比 myid 更可靠（避免格式不一致）
         # 昵称必须是有效的（非空、非纯数字），否则视为未获取到
+        # 订单卡片的 reminderTitle 是「买家已拍下，待付款」这类标题，不是昵称
+        last_custom = (last_message.get("content") or {}).get("custom") or {}
+        if parse_rich_content(load_content_json(last_custom.get("data", ""))):
+            reminder_title = ""
         if sender_user_id and sender_user_id == other_user_id and _is_valid_nick(reminder_title):
             other_user_name = reminder_title
         else:

@@ -2227,6 +2227,8 @@ class DatabaseInitializer:
             ("agree_deliver_enabled", "TINYINT(1) NOT NULL DEFAULT 0 COMMENT '同意后发货开关'", "refund_cancel_timeout"),
             ("agree_deliver_notify_message", "VARCHAR(2000) DEFAULT NULL COMMENT '同意后发货-通知用户信息'", "agree_deliver_enabled"),
             ("agree_deliver_pickup_url", "VARCHAR(255) DEFAULT NULL COMMENT '同意后发货-提货URL'", "agree_deliver_notify_message"),
+            ("avatar", "VARCHAR(500) DEFAULT NULL COMMENT '闲鱼头像'", "display_name"),
+            ("shop_level", "VARCHAR(10) DEFAULT NULL COMMENT '鱼小铺等级，如 L4'", "avatar"),
         ],
         "xy_orders": [
             ("card_only_delivered", "TINYINT(1) NOT NULL DEFAULT 0 COMMENT '仅发卡券流程是否已处理'", "delivery_fail_reason"),

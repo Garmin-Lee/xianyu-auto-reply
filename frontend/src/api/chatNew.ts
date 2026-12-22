@@ -15,6 +15,9 @@ const PREFIX = '/api/v1/chat-new'
 export interface ChatAccount {
   account_id: string
   display_name: string
+  avatar?: string
+  /** 鱼小铺等级，如 L4 */
+  shop_level?: string
   remark: string
   connected: boolean
   status: string
@@ -224,16 +227,6 @@ export const changeOfficialBlacklist = async (
   )
   if (!res.success) throw new Error(res.message || '操作失败')
   return res
-}
-
-export const getAccountProfile = async (
-  accountId: string,
-  cid: string,
-): Promise<UserInfoResult> => {
-  const res = await get<{ success: boolean; data: UserInfoResult }>(
-    `${PREFIX}/account-profile/${accountId}?cid=${encodeURIComponent(cid)}`,
-  )
-  return res.data || { avatar: '', nick: '' }
 }
 
 /** 获取聊天记录 */

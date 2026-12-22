@@ -24,7 +24,7 @@ from common.models.xy_account import XYAccount
 from common.utils.xianyu_utils import generate_sign, trans_cookies
 
 # Redis缓存键前缀
-AVATAR_CACHE_PREFIX = "chat:avatar:"
+AVATAR_CACHE_PREFIX = "chat:buyer:"
 # 缓存过期时间（24小时）
 AVATAR_CACHE_TTL = 86400
 
@@ -97,30 +97,12 @@ async def get_user_info(
     return user_info
 
 
-async def get_owner_user_info(
-    account_id: str,
-    cid: str,
-    cookies_str: str,
-    db: AsyncSession,
-) -> Optional[dict]:
-    """Query the seller profile for a conversation without using buyer cache."""
-    return await _fetch_user_info_from_api(
-        account_id=account_id,
-        cid=cid,
-        cookies_str=cookies_str,
-        db=db,
-        retry_count=0,
-        is_owner=True,
-    )
-
-
 async def _fetch_user_info_from_api(
     account_id: str,
     cid: str,
     cookies_str: str,
     db: AsyncSession,
     retry_count: int = 0,
-    is_owner: bool = False,
 ) -> Optional[dict]:
     """
     调用 mtop.taobao.idlemessage.pc.user.query 获取对方用户信息
@@ -144,7 +126,7 @@ async def _fetch_user_info_from_api(
             "type": 0,
             "sessionType": 1,
             "sessionId": str(cid),
-            "isOwner": is_owner,
+            "isOwner": False,
         }, separators=(",", ":"))
 
         # 从cookie获取token并生成签名
@@ -214,7 +196,8 @@ async def _fetch_user_info_from_api(
                 if "SUCCESS" in ret_str:
                     user_data = res_json.get("data", {}).get("userInfo", {})
                     logo = user_data.get("logo", "")
-                    nick = user_data.get("nick", "")
+                    # fishNick 是完整的闲鱼昵称，nick 是打码的淘宝名
+                    nick = user_data.get("fishNick") or user_data.get("nick", "")
                     if logo or nick:
                         logger.info(
                             f"【{account_id}】获取会话 {cid} 对方信息成功: "
@@ -232,7 +215,6 @@ async def _fetch_user_info_from_api(
                         cookies_str=cookies_str,
                         db=db,
                         retry_count=retry_count + 1,
-                        is_owner=is_owner,
                     )
 
                 # Session过期等其他错误

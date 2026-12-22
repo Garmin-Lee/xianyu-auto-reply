@@ -96,8 +96,17 @@ type Recipient = { cid: string; toUserId: string }
 const query = (params: Record<string, string | number>) =>
   new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString()
 
+/** 账号自己的昵称、头像、鱼小铺等级，和昨天的接待数据 */
+export interface AccountStats {
+  display_name: string
+  avatar: string
+  shop_level: string
+  responseRate: number | null
+  receptionCount: number | null
+}
+
 export const getStats = (accountId: string) =>
-  get<Result<{ responseRate: number | null; receptionCount: number | null }>>(`${PREFIX}/${accountId}/stats`).then(unwrap)
+  get<Result<AccountStats>>(`${PREFIX}/${accountId}/stats`).then(unwrap)
 
 export const getEmojis = (accountId: string) =>
   get<Result<ChatEmoji[]>>(`${PREFIX}/${accountId}/emojis`).then(unwrap)

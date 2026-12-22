@@ -11,7 +11,9 @@ import asyncio
 from typing import Any
 
 from loguru import logger
+from sqlalchemy import update
 
+from common.db.session import async_session_maker
 from common.models import XYAccount
 from common.services.xianyu_mtop import mtop_call
 
@@ -149,11 +151,29 @@ async def set_buyer_remark(account: XYAccount, cid: str, remark: str) -> None:
                 {"sessionType": 1, "sessionId": cid, "oprType": True, "remark": remark})
 
 
-async def get_stats(account: XYAccount) -> dict:
-    """昨天的接待数据"""
-    data = await _call(account, "mtop.taobao.idlemessage.pc.login.query", {})
-    stats = _dict(data.get("statistic"))
-    return {"responseRate": stats.get("responseRate"), "receptionCount": stats.get("receptionCount")}
+async def refresh_profile(account: XYAccount) -> dict:
+    """账号自己的昵称、头像、鱼小铺等级（存库，账号列表直接用）和昨天的接待数据"""
+    login, page = await asyncio.gather(
+        _call(account, "mtop.taobao.idlemessage.pc.login.query", {}),
+        _call(account, "mtop.idle.web.user.page.head", {"self": False, "userId": account.account_id}),
+        return_exceptions=True,
+    )
+    if isinstance(login, Exception):
+        raise login
+    # 等级查不到不影响其他信息，保留原来的
+    shop = _dict(_dict(page.get("module")).get("shop")) if isinstance(page, dict) else {}
+    profile = {
+        "display_name": login.get("fishNick") or account.display_name,
+        "avatar": _https(login.get("avatar")) or account.avatar,
+        "shop_level": shop.get("level") or account.shop_level,
+    }
+    changed = {key: value for key, value in profile.items() if value != getattr(account, key)}
+    if changed:
+        async with async_session_maker() as db:
+            await db.execute(update(XYAccount).where(XYAccount.id == account.id).values(**changed))
+            await db.commit()
+    stats = _dict(login.get("statistic"))
+    return {**profile, "responseRate": stats.get("responseRate"), "receptionCount": stats.get("receptionCount")}
 
 
 async def get_emojis(account: XYAccount) -> list[dict]:

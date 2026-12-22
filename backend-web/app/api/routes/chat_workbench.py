@@ -55,7 +55,7 @@ async def _respond(account: XYAccount | None, action, message: str = "") -> ApiR
 
 @router.get("/{account_id}/stats")
 async def stats(account: XYAccount | None = Depends(owned_account)):
-    return await _respond(account, workbench.get_stats)
+    return await _respond(account, workbench.refresh_profile)
 
 
 @router.get("/{account_id}/emojis")
