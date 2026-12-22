@@ -313,7 +313,7 @@ class DatabaseInitializer:
         (
             "token.api_mode",
             "web",
-            "Token获取方式：web-网页接口/remote-远程接口",
+            "Token获取方式：web-网页接口/web_first-网页优先/remote-远程接口",
         ),
         (
             "captcha.remote_processing_max",

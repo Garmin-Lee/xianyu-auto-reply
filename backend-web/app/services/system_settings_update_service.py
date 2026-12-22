@@ -40,6 +40,7 @@ from common.services.system_setting_validation import (
 )
 from common.services.token_api_mode import (
     TOKEN_API_MODE_REMOTE,
+    TOKEN_API_MODE_WEB_FIRST,
     TOKEN_API_MODE_SETTING_KEY,
     TOKEN_API_MODES,
 )
@@ -224,7 +225,7 @@ def _validate_target_state(target: Mapping[str, str], changed_keys: set[str]) ->
     }
     if changed_keys.intersection(token_keys):
         token_mode = str(target.get(TOKEN_API_MODE_SETTING_KEY) or "").strip().lower()
-        if token_mode == TOKEN_API_MODE_REMOTE:
+        if token_mode in (TOKEN_API_MODE_REMOTE, TOKEN_API_MODE_WEB_FIRST):
             error_message = validate_remote_token_settings(
                 str(target.get(TOKEN_REMOTE_URL_SETTING_KEY) or ""),
                 str(target.get(TOKEN_REMOTE_SECRET_KEY_SETTING_KEY) or ""),

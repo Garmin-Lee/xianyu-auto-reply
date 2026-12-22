@@ -34,9 +34,11 @@ from common.services.token_api_mode import (
     DEFAULT_TOKEN_API_MODE,
     TOKEN_API_MODE_REMOTE,
     TOKEN_API_MODE_WEB,
+    TOKEN_API_MODE_WEB_FIRST,
     get_token_api_name,
     normalize_token_api_mode,
 )
+from common.services.captcha.token_response import is_token_expired_response
 from common.utils.cookie_refresh import is_session_expired_error
 from common.utils.xianyu_utils import generate_sign, trans_cookies
 
@@ -415,6 +417,31 @@ async def _request_remote_token_from_settings(
     return _remote_result_to_im_token_result(remote_result, device_id)
 
 
+async def _request_web_first(
+    cookies_str: str, device_id: str, timeout_seconds: int, log_tag: str
+) -> ImTokenApiResult | None:
+    """网页优先：先调用闲鱼官方网页接口，返回 None 表示要改用远程接口
+
+    登录已过期、mtop 令牌过期时远程接口也帮不上，直接返回网页结果，由调用方照常处理。
+    """
+    try:
+        result = await request_im_token(
+            cookies_str, device_id, api_mode=TOKEN_API_MODE_WEB, timeout_seconds=min(timeout_seconds, 30)
+        )
+    except (aiohttp.ClientError, asyncio.TimeoutError) as e:
+        logger.warning(f"【{log_tag}】网页接口取Token请求失败，改用远程接口: {type(e).__name__}: {e}")
+        return None
+    if (
+        extract_im_access_token(result.response_json)
+        or is_token_expired_response(result.response_json)
+        or is_session_expired_token_result(result)
+    ):
+        return result
+    ret = result.response_json.get("ret") if isinstance(result.response_json, dict) else None
+    logger.warning(f"【{log_tag}】网页接口没有拿到Token，改用远程接口: ret={str(ret)[:120]}")
+    return None
+
+
 async def request_im_token_with_fallback(
     cookies_str: str,
     device_id: str,
@@ -425,6 +452,7 @@ async def request_im_token_with_fallback(
 ) -> ImTokenApiResult:
     """按既有接口方式调用 Token 接口，远程配置优先使用账号所属用户设置。
 
+    网页优先模式先调用免费的网页接口，拿不到时才调用远程接口。
     网页模式仅调用本地网页端接口；远程模式在缓存未命中后直接调用远程接口，
     不再请求本地网页端接口。远程失败时返回远程失败结果，由调用方继续处理
     滑块或令牌过期。
@@ -452,6 +480,11 @@ async def request_im_token_with_fallback(
         selected_remote_settings = await load_remote_token_settings(account_id)
         if selected_remote_settings.source == "个人设置":
             configured_mode = TOKEN_API_MODE_REMOTE
+    if configured_mode == TOKEN_API_MODE_WEB_FIRST:
+        web_result = await _request_web_first(cookies_str, device_id, timeout_seconds, log_tag)
+        if web_result is not None:
+            return web_result
+        configured_mode = TOKEN_API_MODE_REMOTE
     if configured_mode == TOKEN_API_MODE_REMOTE:
         return await _request_remote_token_from_settings(
             device_id,

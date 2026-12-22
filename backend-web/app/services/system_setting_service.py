@@ -107,7 +107,7 @@ DEFAULT_SYSTEM_SETTINGS: dict[str, tuple[str, str | None]] = {
     "password_login.remote_url": ("", "协议登录远程接口URL"),
     "password_login.remote_secret_key": ("", "协议登录远程接口秘钥"),
     # Token获取方式：web-网页接口 / remote-远程接口
-    "token.api_mode": ("web", "Token获取方式：web-网页接口/remote-远程接口"),
+    "token.api_mode": ("web", "Token获取方式：web-网页接口/web_first-网页优先/remote-远程接口"),
     "token.remote_url": ("", "Token远程接口URL"),
     "token.remote_secret_key": ("", "Token远程接口秘钥"),
 }

@@ -2,8 +2,8 @@
  * 基础设置中的 Token 获取方式切换项。
  *
  * 功能：
- * 1. 展示网页接口、远程接口两种 Token 获取方式
- * 2. 选择远程接口时展示远程URL和秘钥输入框
+ * 1. 网页接口（免费）、网页优先（拿不到时才用远程）、远程接口（收费）三种 Token 获取方式
+ * 2. 用得到远程接口时展示远程URL和秘钥输入框
  * 3. 支持远程接口测试与独立保存，避免提交页面其他未保存内容
  */
 import { useEffect, useState } from 'react'
@@ -28,6 +28,7 @@ interface TokenApiModeSettingProps {
 }
 const MODE_LABELS: Record<TokenApiMode, string> = {
   web: '网页接口',
+  web_first: '网页优先',
   remote: '远程接口',
 }
 
@@ -46,7 +47,7 @@ export function TokenApiModeSetting({
     typeof remoteSecretKey === 'string' ? remoteSecretKey : '',
   )
   const currentMode = normalizeTokenApiMode(value)
-  const remoteFieldsVisible = selectedMode === 'remote'
+  const remoteFieldsVisible = selectedMode !== 'web'
 
   useEffect(() => {
     setSelectedMode(normalizeTokenApiMode(value))
@@ -102,7 +103,8 @@ export function TokenApiModeSetting({
 
   const handleModeChange = (mode: TokenApiMode) => {
     setSelectedMode(mode)
-    if (mode !== 'remote') {
+    // 远程地址和秘钥都填好了就直接切换，没填好的先填再保存
+    if (mode === 'web' || (remoteUrlValue.trim() && remoteSecretKeyValue.trim())) {
       void handleSaveMode(mode)
     }
   }
@@ -116,13 +118,13 @@ export function TokenApiModeSetting({
       setSaving(true)
       const trimmedUrl = remoteUrlValue.trim()
       const trimmedSecretKey = remoteSecretKeyValue.trim()
-      const result = await updateRemoteTokenSettings('remote', trimmedUrl, trimmedSecretKey)
+      const result = await updateRemoteTokenSettings(selectedMode, trimmedUrl, trimmedSecretKey)
       if (!result.success) {
         addToast({ type: 'error', message: result.message || 'Token远程接口设置保存失败' })
         return
       }
 
-      onSaved('remote', trimmedUrl, trimmedSecretKey)
+      onSaved(selectedMode, trimmedUrl, trimmedSecretKey)
       addToast({ type: 'success', message: 'Token远程接口设置已保存，后续取Token实时生效' })
     } catch (error) {
       addToast({
@@ -173,9 +175,6 @@ export function TokenApiModeSetting({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           <p className="font-medium text-slate-900 dark:text-slate-100">Token获取方式</p>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            可选择网页接口或远程接口
-          </p>
         </div>
         <div className="relative shrink-0">
           <select
@@ -185,32 +184,13 @@ export function TokenApiModeSetting({
             onChange={(event) => handleModeChange(event.target.value as TokenApiMode)}
             className="input-ios w-full pr-9 disabled:cursor-not-allowed disabled:opacity-60 sm:w-44"
           >
-            <option value="web">网页接口</option>
-            <option value="remote">远程接口</option>
+            {Object.entries(MODE_LABELS).map(([mode, label]) => <option key={mode} value={mode}>{label}</option>)}
           </select>
           {saving && (
             <Loader2 className="pointer-events-none absolute right-8 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-[rgb(var(--theme-primary-text))]" />
           )}
         </div>
       </div>
-
-      {selectedMode === 'remote' && (
-        <div className="mt-3 rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-700 dark:border-sky-900/70 dark:bg-sky-950/30 dark:text-sky-300">
-          <p>无有效缓存时直接调用远程接口获取 Token</p>
-          <p className="mt-1">
-            秘钥请到{' '}
-            <a
-              href="https://api.xianyushop.shop"
-              target="_blank"
-              rel="noreferrer"
-              className="font-medium underline underline-offset-2 hover:opacity-80"
-            >
-              https://api.xianyushop.shop
-            </a>{' '}
-            获取，使用接口列表中的“闲鱼获取Token”接口
-          </p>
-        </div>
-      )}
 
       {remoteFieldsVisible && (
         <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50/80 p-4 dark:border-slate-700 dark:bg-slate-800/50">
@@ -244,9 +224,6 @@ export function TokenApiModeSetting({
               />
             </div>
           </div>
-          <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
-            请求头 X-API-Key=秘钥，请求体 type=xianyu_token、data.cookies 为闲鱼 Cookie；实际取Token时发送对应账号的完整 Cookie，测试仅验证连通性 data.cookies 传空字符串。
-          </p>
           <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:justify-end">
             <button
               type="button"

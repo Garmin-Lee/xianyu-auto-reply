@@ -1,5 +1,5 @@
 """
-Token 获取接口方式（网页 / 远程接口）公共模块。
+Token 获取接口方式（网页 / 网页优先 / 远程接口）公共模块。
 
 功能：
 1. 定义 Token 获取接口方式及其 mtop 接口名
@@ -30,9 +30,11 @@ TOKEN_API_MODE_SETTING_KEY = "token.api_mode"
 TOKEN_API_MODE_WEB = "web"
 # 远程接口
 TOKEN_API_MODE_REMOTE = "remote"
+# 网页优先：先用闲鱼官方网页接口（免费），被要求验证或请求失败时才调用远程接口（收费）
+TOKEN_API_MODE_WEB_FIRST = "web_first"
 
 # 合法的接口方式集合
-TOKEN_API_MODES = (TOKEN_API_MODE_WEB, TOKEN_API_MODE_REMOTE)
+TOKEN_API_MODES = (TOKEN_API_MODE_WEB, TOKEN_API_MODE_WEB_FIRST, TOKEN_API_MODE_REMOTE)
 
 # 默认接口方式：网页接口
 DEFAULT_TOKEN_API_MODE = TOKEN_API_MODE_WEB
@@ -40,12 +42,14 @@ DEFAULT_TOKEN_API_MODE = TOKEN_API_MODE_WEB
 # 接口方式 -> mtop 接口名
 TOKEN_API_NAMES = {
     TOKEN_API_MODE_WEB: "mtop.taobao.idlemessage.pc.login.token",
+    TOKEN_API_MODE_WEB_FIRST: "mtop.taobao.idlemessage.pc.login.token",
 }
 
 # 接口方式 -> 中文名称，用于日志与提示
 TOKEN_API_MODE_LABELS = {
     TOKEN_API_MODE_WEB: "网页接口",
     TOKEN_API_MODE_REMOTE: "远程接口（直接调用）",
+    TOKEN_API_MODE_WEB_FIRST: "网页优先",
 }
 
 

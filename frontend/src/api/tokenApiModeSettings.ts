@@ -12,7 +12,7 @@ import { updateSystemSettingsBatch } from './systemSettingsBatch'
 
 const TOKEN_API_MODE_URL = '/api/v1/system-settings/token.api_mode'
 const TOKEN_REMOTE_TEST_URL = '/api/v1/system-settings/test-token-remote'
-const TOKEN_API_MODES: TokenApiMode[] = ['web', 'remote']
+const TOKEN_API_MODES: TokenApiMode[] = ['web', 'web_first', 'remote']
 
 export interface RemoteTokenSettingsPayload {
   remote_url: string

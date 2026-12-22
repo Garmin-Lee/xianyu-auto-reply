@@ -273,7 +273,7 @@ export interface ThemeFontSettings {
 export type ThemeSettings = ThemeAppearanceSettings & ThemeFontSettings
 export type PasswordLoginMode = 'protocol' | 'browser'
 export type SliderMode = 'browser' | 'real_mouse'
-export type TokenApiMode = 'web' | 'remote'
+export type TokenApiMode = 'web' | 'web_first' | 'remote'
 export type PaymentChannel = 'alipay' | 'zzcode'
 export type ZzcodePayType = 'alipay' | 'wxpay' | 'qqpay'
 
