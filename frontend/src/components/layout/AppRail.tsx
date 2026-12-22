@@ -1,6 +1,6 @@
 /**
  * 电脑左栏（参照「不背公式」电脑端 / ChatGPT 的样式）：
- * 每个分区一行，图标右边是名称，高 36px、圆角 10px，选中的灰底、颜色加深。
+ * 每个分区一行，图标右边是名称，高 40px、圆角 10px，选中的灰底、颜色加深。
  * 底部是「设置」和头像（账号菜单）。
  */
 import { useEffect, useRef, useState } from 'react'
@@ -32,7 +32,7 @@ export function AppRail({ sections, activeKey }: AppRailProps) {
         aria-current={active ? 'page' : undefined}
         className={cn('rail-btn', active && 'is-active')}
       >
-        <Icon className="rail-icon" strokeWidth={active ? 2.3 : 2} />
+        <Icon className="rail-icon" strokeWidth={active ? 2 : 1.75} />
         <span className="rail-label">{section.label}</span>
       </Link>
     )

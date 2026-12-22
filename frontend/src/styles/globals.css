@@ -811,7 +811,7 @@
    手机：底部毛玻璃标签栏 + 「更多」。
    ======================================== */
 :root {
-  --rail-w: 144px;
+  --rail-w: 152px;
   --catalog-w: 224px;
   --rail-bg: #f9f9f9;
   --sheet: #fcfcfc;
@@ -852,21 +852,21 @@
   .app-shell.has-catalog.is-folded { padding-left: calc(var(--rail-w) + 44px); }
   .app-main { padding: 20px 24px 24px; }
 
-  /* 左栏：一行一个分区，图标 + 名称，高 36px、圆角 10px，上下隔 4px，离顶 8px */
+  /* 左栏：一行一个分区，图标 + 名称，高 40px、圆角 10px，上下隔 8px；第一行和目录标题对齐 */
   .app-rail {
     position: fixed; inset: 0 auto 0 0; z-index: 40; width: var(--rail-w);
-    display: flex; flex-direction: column; padding: 8px;
+    display: flex; flex-direction: column; padding: 6px 8px 8px;
   }
-  .rail-list, .rail-bottom { display: flex; flex-direction: column; gap: 4px; }
+  .rail-list, .rail-bottom { display: flex; flex-direction: column; gap: 8px; }
   .rail-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; padding-bottom: 16px; }
   .rail-list::-webkit-scrollbar { display: none; }
   .rail-bottom { flex: none; }
   .rail-btn {
-    flex: none; display: flex; align-items: center; gap: 10px; width: 100%; height: 36px; padding: 0 8px;
-    border: 0; border-radius: 10px; background: transparent; color: var(--shell-ink-2); font-size: 14px; text-align: left; cursor: pointer;
+    flex: none; display: flex; align-items: center; gap: 12px; width: 100%; height: 40px; padding: 0 10px;
+    border: 0; border-radius: 10px; background: transparent; color: var(--shell-ink-2); font-size: 14px; font-weight: 400; text-align: left; cursor: pointer;
   }
   .rail-btn:hover { background: var(--shell-hover); color: var(--shell-ink); }
-  .rail-btn.is-active { background: var(--shell-hover); color: var(--shell-ink); font-weight: 600; }
+  .rail-btn.is-active { background: var(--shell-hover); color: var(--shell-ink); }
   .rail-btn:focus-visible { outline: 2px solid var(--shell-ink); outline-offset: 1px; }
   .rail-icon { width: 20px; height: 20px; flex: none; color: var(--shell-muted); }
   .rail-btn:hover .rail-icon, .rail-btn.is-active .rail-icon { color: var(--shell-ink); }
@@ -891,7 +891,7 @@
     font-size: 18px; font-weight: 650; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .catalog-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
-  .catalog-group { display: flex; flex-direction: column; gap: 2px; }
+  .catalog-group { display: flex; flex-direction: column; gap: 6px; }
   .catalog-group + .catalog-group { margin-top: 10px; }
   .catalog-group-label { padding: 6px 8px 4px; font-size: 12px; font-weight: 500; color: var(--shell-muted); }
   .catalog-link {
@@ -899,7 +899,7 @@
     font-size: 14px; line-height: 1.4; color: var(--shell-ink-2);
   }
   .catalog-link:hover { background: var(--shell-hover); color: var(--shell-ink); }
-  .catalog-link.is-active { background: var(--shell-hover); color: var(--shell-ink); font-weight: 500; }
+  .catalog-link.is-active { background: var(--shell-hover); color: var(--shell-ink); }
   .catalog-link-icon { width: 18px; height: 18px; flex: none; color: var(--shell-muted); }
   .catalog-link.is-active .catalog-link-icon { color: var(--shell-ink); }
 
