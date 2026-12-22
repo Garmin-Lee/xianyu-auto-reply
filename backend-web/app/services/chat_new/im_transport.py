@@ -21,6 +21,8 @@ REQUEST_TIMEOUT = 20
 HEARTBEAT_INTERVAL = 15
 # Token/注册状态失效时，服务器返回无 body 的 400 响应。
 TOKEN_INVALID_LWP_CODES = (400,)
+# 注册时返回 401（token is not found）：令牌已作废，要换新的
+TOKEN_REJECTED_CODE = 401
 
 
 class ImRequestRejected(Exception):
@@ -64,6 +66,7 @@ class ImTransportMixin:
             },
         }
 
+        reg_code = 0
         try:
             reg_response = await self._send_and_wait(reg_mid, reg_msg, timeout=5)
             reg_code = reg_response.get("code", 0)
@@ -75,6 +78,8 @@ class ImTransportMixin:
                 logger.warning(f"【{self.account_id}】注册返回非200: {reg_code}")
         except Exception as e:
             logger.warning(f"【{self.account_id}】等待注册响应异常: {e}，继续尝试")
+        if reg_code == TOKEN_REJECTED_CODE:
+            raise ImRequestRejected("登录令牌已被闲鱼作废", reg_code)
 
         # 发送 ackDiff
         current_time = int(time.time() * 1000)

@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import json
+from datetime import timedelta
 from typing import Any, Dict, Optional
 
 from loguru import logger
@@ -126,10 +127,17 @@ class ImTokenMixin:
             f"TTL={cache_write.ttl_hours:.1f}小时)"
         )
 
-    async def _mark_cached_token_expired(self):
-        """标记已失效的聊天 Token 缓存，保留历史数据并避免覆盖并发更新。"""
+    async def _mark_cached_token_expired(self, rejected_token: str = ""):
+        """标记已失效的聊天 Token 缓存，保留历史数据并避免覆盖并发更新。
+
+        Args:
+            rejected_token: 闲鱼明确拒绝的 Token；传入后即使没到期也标记失效
+        """
         invalidation = await mark_token_cache_expired(
             token_user_id=self._cache_user_id,
+            expected_token=rejected_token or None,
+            # 数据库只存到秒，会四舍五入；往前推两秒，马上重连时才不会又读到这个旧 Token
+            expired_at=get_beijing_now_naive() - timedelta(seconds=2) if rejected_token else None,
         )
         if invalidation.success:
             logger.info(

@@ -227,10 +227,11 @@ async def mark_token_cache_expired(
 async def delete_token_cache(
     *,
     token_user_id: str,
+    expected_token: str | None = None,
     max_attempts: int = DEFAULT_DB_MAX_ATTEMPTS,
     retry_delay_seconds: float = DEFAULT_DB_RETRY_DELAY_SECONDS,
 ) -> TokenCacheInvalidationResult:
-    """按唯一 ``user_id`` 软删除 Token 缓存行。"""
+    """按唯一 ``user_id`` 软删除 Token 缓存行；传入 ``expected_token`` 时只删这个 Token。"""
     clean_user_id = str(token_user_id or "").strip()
     if not clean_user_id:
         return TokenCacheInvalidationResult(False, message="Token缓存删除失败：用户ID为空")
@@ -241,9 +242,12 @@ async def delete_token_cache(
         try:
             async with async_session_maker() as session:
                 invalidated_at = get_beijing_now_naive()
+                conditions = [TokenCache.user_id == clean_user_id]
+                if expected_token:
+                    conditions.append(TokenCache.token == expected_token)
                 update_result = await session.execute(
                     update(TokenCache)
-                    .where(TokenCache.user_id == clean_user_id)
+                    .where(*conditions)
                     .values(
                         token="",
                         device_id="",

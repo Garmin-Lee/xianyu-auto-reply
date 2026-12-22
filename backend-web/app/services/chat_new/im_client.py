@@ -27,6 +27,7 @@ from .im_transport import (
     HEARTBEAT_INTERVAL as HEARTBEAT_INTERVAL,
     REQUEST_TIMEOUT as REQUEST_TIMEOUT,
     TOKEN_INVALID_LWP_CODES as TOKEN_INVALID_LWP_CODES,
+    TOKEN_REJECTED_CODE,
     ImRequestRejected as ImRequestRejected,
     ImTransportMixin,
 )
@@ -86,10 +87,12 @@ class GoofishImClient(ImTokenMixin, ImTransportMixin):
 
     # ==================== 连接管理 ====================
 
-    async def connect(self) -> bool:
+    async def connect(self, retry_rejected_token: bool = True) -> bool:
         """
         建立连接：获取Token -> 连接WebSocket -> 注册
 
+        Args:
+            retry_rejected_token: 缓存的 Token 被闲鱼作废时，是否换新 Token 再连一次
         Returns:
             是否连接成功
         """
@@ -157,6 +160,10 @@ class GoofishImClient(ImTokenMixin, ImTransportMixin):
         except Exception as e:
             logger.error(f"【{self.account_id}】IM连接失败: {e}")
             await self.disconnect()
+            if isinstance(e, ImRequestRejected) and e.code == TOKEN_REJECTED_CODE:
+                await self._mark_cached_token_expired(self.token)
+                if retry_rejected_token:
+                    return await self.connect(retry_rejected_token=False)
             return False
 
     async def disconnect(self):

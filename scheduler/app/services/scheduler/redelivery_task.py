@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 import uuid
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional
@@ -38,6 +39,11 @@ _order_cooldown_cache: Dict[str, datetime] = {}
 
 # 冷却时间（秒）
 ORDER_COOLDOWN_SECONDS = 600  # 10分钟
+
+
+# 创建会话失败的订单多久后再试
+CHAT_RETRY_SECONDS = 30
+_chat_retry_at: dict[str, float] = {}
 
 
 def is_order_in_cooldown(order_no: str) -> bool:
@@ -490,13 +496,13 @@ class RedeliveryTask:
             if need_api_fetch:
                 logger.info(f"[定时补发货] 订单 {order_no} {', '.join(fetch_reasons)}，尝试从API重新获取...")
                 try:
-                    from common.services.order_service import OrderStatusChecker
+                    from common.services.order_service import OrderDetailService, OrderStatusChecker
                     from decimal import Decimal
                     checker = OrderStatusChecker(cookie_string, account_id=order.account_id if hasattr(order, 'account_id') else None)
                     raw_detail = await checker._fetch_raw_order_detail(order_no)
                     if raw_detail:
                         # 使用完整的解析方法提取金额和规格
-                        parsed = checker._parse_order_detail_response(order_no, raw_detail)
+                        parsed = OrderDetailService(account_id, cookie_string)._parse_order_detail_response(order_no, raw_detail)
                         if parsed:
                             updated_fields = []
                             # 更新金额
@@ -548,14 +554,15 @@ class RedeliveryTask:
             if not order.buyer_id:
                 return False, "订单缺少买家ID", cookie_string
             # 订单缺少会话ID时，先调用 WebSocket 服务自动创建会话并回写，再继续发货
-            if not order.chat_id:
+            # 占位chat_id 是上次创建失败时写入的，多半是当时连接断了，隔一会儿再试
+            if not order.chat_id or order.chat_id.startswith("FAILED_"):
+                if time.monotonic() < _chat_retry_at.get(order_no, 0):
+                    return False, "创建会话失败，稍后自动重试", cookie_string
+                _chat_retry_at[order_no] = time.monotonic() + CHAT_RETRY_SECONDS
                 chat_ok, chat_error = await self._ensure_chat_id(session, order)
                 if not chat_ok:
                     return False, chat_error or "订单缺少会话ID", cookie_string
-            
-            # 占位chat_id（创建会话失败时写入的）不能用于发货
-            if order.chat_id and order.chat_id.startswith("FAILED_"):
-                return False, "会话创建失败（占位ID），跳过发货", cookie_string
+                _chat_retry_at.pop(order_no, None)
             
             # 检查是否有匹配的卡券
             card = await self._get_matching_card(session, order)

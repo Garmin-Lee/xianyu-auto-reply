@@ -10,6 +10,7 @@ import { Outlet, useLocation } from 'react-router-dom'
 import { Toast } from '@/components/common/Toast'
 import { PageLoading } from '@/components/common/Loading'
 import { cn } from '@/utils/cn'
+import { AlertCenter } from './AlertCenter'
 import { AppRail } from './AppRail'
 import { CatalogPanel } from './CatalogPanel'
 import { MobileSectionTabs, MobileTabBar } from './MobileNav'
@@ -79,6 +80,8 @@ export function MainLayout() {
       </main>
 
       <MobileTabBar sections={sections} activeItem={current?.item} />
+
+      <AlertCenter />
 
       {/* Toast notifications */}
       <Toast />

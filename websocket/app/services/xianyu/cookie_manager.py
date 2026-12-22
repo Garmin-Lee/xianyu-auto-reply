@@ -6,6 +6,7 @@ Cookie任务管理器
 from __future__ import annotations
 
 import asyncio
+import time
 from typing import Any, Dict, List, Optional, Tuple
 
 from loguru import logger
@@ -444,6 +445,7 @@ class CookieManager(CookieManagerLifecycle):
         """
         by_state: dict = {}
         connected_ids = []
+        offline: dict = {}
         total = 0
         for cookie_id, instance in list(self.instances.items()):
             total += 1
@@ -455,12 +457,18 @@ class CookieManager(CookieManagerLifecycle):
             by_state[state] = by_state.get(state, 0) + 1
             if state == "connected":
                 connected_ids.append(cookie_id)
+            elif conn_mgr:
+                offline[cookie_id] = {
+                    "seconds": int(time.time() - (conn_mgr.offline_since or time.time())),
+                    "reason": conn_mgr.offline_reason,
+                }
 
         return {
             "total_instances": total,           # 运行中的账号实例总数
             "connected": by_state.get("connected", 0),  # 真实 WebSocket 已连接数
             "by_state": by_state,               # 各连接状态明细
             "connected_account_ids": connected_ids,
+            "offline": offline,                 # 没连上的账号：断开多少秒、原因
         }
 
 

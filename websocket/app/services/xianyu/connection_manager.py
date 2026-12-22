@@ -48,6 +48,9 @@ class ConnectionManager:
         self.max_network_failures = 20  # 网络错误阈值（更宽松）
         self.last_successful_connection = 0
         self.last_state_change_time = time.time()
+        # 从什么时候开始收不到消息，连上后清空；启动时还没连上也算
+        self.offline_since: float | None = time.time()
+        self.offline_reason = "正在连接"
         
         # 短连接频繁断开检测（连接维持少于30秒视为短连接）
         self.short_disconnect_times: list = []  # 记录短连接断开的时间戳
@@ -76,6 +79,11 @@ class ConnectionManager:
             old_state = self.connection_state
             self.connection_state = new_state
             self.last_state_change_time = time.time()
+            if new_state == ConnectionState.CONNECTED:
+                self.offline_since = None
+            else:
+                self.offline_since = self.offline_since or time.time()
+                self.offline_reason = reason or self.offline_reason
             
             # 记录状态转换
             state_msg = f"【{self.cookie_id}】连接状态: {old_state.value} → {new_state.value}"

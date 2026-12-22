@@ -37,6 +37,7 @@ from common.utils.xianyu_official_accounts import (
     message_targets_official_robot,
     normalize_goofish_user_id,
 )
+from app.services.xianyu.connection_health import ConnectionHealth, TokenRejected
 from app.services.xianyu.connection_manager import ConnectionManager, ConnectionState
 from app.services.xianyu.connection_errors import (
     is_network_connection_error, is_token_or_session_failure,
@@ -150,6 +151,8 @@ class XianyuAsync:
         self.active_message_tasks = 0
 
         self._lwp_responses = LwpResponses(self.cookie_id)
+        self.health = ConnectionHealth(self)
+        self.health_task = None
         
         # Session
         self.session = None
@@ -597,6 +600,7 @@ class XianyuAsync:
             raise Exception("Token获取失败")
         
         # 发送注册消息
+        reg_mid = generate_mid()
         msg = {
             "lwp": "/reg",
             "headers": {
@@ -608,11 +612,12 @@ class XianyuAsync:
                 "wv": "im:3,au:3,sy:6",
                 "sync": "0,0;0;0;",
                 "did": self.device_id,
-                "mid": generate_mid()
+                "mid": reg_mid
             }
         }
         await ws.send(json.dumps(msg))
-        await asyncio.sleep(1)
+        # 令牌失效时闲鱼会拒绝注册，但连接和心跳都正常，必须看回执
+        await self.health.wait_registered(ws, reg_mid)
         
         # 发送同步状态消息
         current_time = int(time.time() * 1000)
@@ -2847,6 +2852,9 @@ class XianyuAsync:
         if self.heartbeat_task and not self.heartbeat_task.done():
             tasks_to_cancel.append(('心跳', self.heartbeat_task))
         
+        if self.health_task and not self.health_task.done():
+            tasks_to_cancel.append(('体检', self.health_task))
+        
         if self.token_refresh_task and not self.token_refresh_task.done():
             tasks_to_cancel.append(('Token刷新', self.token_refresh_task))
         
@@ -3114,6 +3122,11 @@ class XianyuAsync:
                                 self.connection_manager.heartbeat_loop(websocket)
                             )
                             
+                            # 定时体检：确认连接真的能收到消息
+                            if self.health_task and not self.health_task.done():
+                                self.health_task.cancel()
+                            self.health_task = asyncio.create_task(self.health.watch(websocket))
+                            
                             # 启动Token刷新任务
                             if not self.token_refresh_task or self.token_refresh_task.done():
                                 self.token_refresh_task = asyncio.create_task(
@@ -3138,6 +3151,9 @@ class XianyuAsync:
                             logger.info(f"【{self.cookie_id}】所有后台任务已启动")
                             logger.info(f"【{self.cookie_id}】开始监听WebSocket消息...")
                             
+                            for frame in self.health.take_early_frames():
+                                self._handle_incoming_frame(frame, websocket)
+                            
                             # 消息循环
                             async for message in websocket:
                                 logger.debug(f"【{self.cookie_id}】收到消息: {len(message) if message else 0} 字节")
@@ -3157,6 +3173,14 @@ class XianyuAsync:
                                 self.connection_manager.ws = None
                                 logger.info(f"【{self.cookie_id}】WebSocket连接已退出")
 
+                    # 体检发现令牌失效后主动关掉的连接：换新令牌重连
+                    if self.health.rejections and not self.current_token:
+                        self.connection_manager.set_connection_state(
+                            ConnectionState.RECONNECTING, "聊天令牌失效，正在换新的",
+                        )
+                        await self._interruptible_sleep(self.health.retry_delay())
+                        continue
+
                     # 正常关闭也需要识别启动过期 Token，避免下一轮继续复用。
                     connected_duration = time.time() - self._connection_start_time
                     if self._reject_expired_startup_token_after_short_disconnect(connected_duration):
@@ -3165,7 +3189,22 @@ class XianyuAsync:
                         )
                         await self._interruptible_sleep(self.token_retry_interval)
                         continue
+                    if self.connection_manager.connection_state == ConnectionState.CONNECTED:
+                        self.connection_manager.set_connection_state(
+                            ConnectionState.RECONNECTING, "连接已关闭，正在重连",
+                        )
+                        await self._interruptible_sleep(1)
                 
+                except TokenRejected as e:
+                    logger.warning(f"【{self.cookie_id}】闲鱼没有接受聊天令牌: {e}")
+                    self.connection_manager.ws = None
+                    await self.health.discard_token()
+                    self.connection_manager.set_connection_state(
+                        ConnectionState.RECONNECTING, "聊天令牌失效，正在换新的",
+                    )
+                    await self._interruptible_sleep(self.health.retry_delay())
+                    continue
+
                 except Exception as e:
                     error_msg = str(e)
                     error_type = type(e).__name__
