@@ -86,9 +86,7 @@ class ConnectionHealth:
         """连接期间定时体检，连续两次不通过就关掉连接，由主循环重连"""
         while True:
             await asyncio.sleep(CHECK_INTERVAL)
-            # 核对漏推时刚查成功过，说明连接是通的，不用再查一遍
-            recently_ok = time.time() - self.xianyu.puller.last_ok_at < CHECK_INTERVAL * 1.5
-            result = OK if recently_ok else await self.check(ws)
+            result = await self.check(ws)
             if result != OK:
                 await asyncio.sleep(RECHECK_DELAY)
                 result = await self.check(ws)
@@ -120,11 +118,9 @@ class ConnectionHealth:
             raise
 
     async def check(self, ws) -> str:
-        """查一条最新会话，只读，不影响未读和已读"""
+        """问一下推送进度；不查会话列表，那个查多了会被限流"""
         try:
-            return classify_reply(await self.request(
-                ws, "/r/Conversation/listNewestPagination", [9007199254740991, 1],
-            ))
+            return classify_reply(await self.request(ws, "/r/SyncStatus/getState", [{"topic": "sync"}]))
         except Exception as e:
             logger.warning(f"【{self.xianyu.cookie_id}】体检没有收到回应: {type(e).__name__}: {e}")
             return NO_REPLY

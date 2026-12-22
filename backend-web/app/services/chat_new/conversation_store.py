@@ -7,10 +7,13 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import time
 from typing import TYPE_CHECKING, Any
 
 from loguru import logger
+
+from common.db.redis_client import get_redis_client
 
 from .conversation_parser import parse_conversation
 from .rich_content import parse_rich_content
@@ -24,6 +27,9 @@ INITIAL_COUNT = 50  # 连上后先取多少个买家
 PAGE_GAP = 1.0  # 连着翻页太快会被闲鱼限流
 MIN_REFRESH_GAP = 10
 FLOW_CONTROL_CODE = "400600001"
+CACHE_KEY = "chat:conversations:"
+CACHE_TTL = 7 * 86400
+CACHE_COUNT = 300
 
 
 class ConversationListError(Exception):
@@ -44,6 +50,41 @@ class ConversationStore:
         self._items: dict[str, dict] = {}
         self._lock = asyncio.Lock()  # 同一个账号同时只查一次列表
         self._refreshed_at = 0.0
+        self._dirty = False
+
+    # ==================== 存一份，重启后直接用 ====================
+
+    async def restore(self) -> bool:
+        """读上次存的列表；返回有没有读到"""
+        try:
+            raw = await (await get_redis_client()).get(f"{CACHE_KEY}{self.account_id}")
+            if not raw:
+                return False
+            saved = json.loads(raw)
+            self._items = {c["cid"]: c for c in saved["items"]} | self._items
+            self.next_cursor, self.has_more = saved["nextCursor"], saved["hasMore"]
+        except Exception as e:
+            logger.warning(f"【{self.account_id}】读取存下的会话列表失败: {e}")
+            return False
+        self.loaded.set()
+        return True
+
+    async def save(self) -> None:
+        if not self._dirty or not self.loaded.is_set():
+            return
+        self._dirty = False
+        data = {"items": self.snapshot()[:CACHE_COUNT], "nextCursor": self.next_cursor, "hasMore": self.has_more}
+        try:
+            await (await get_redis_client()).set(
+                f"{CACHE_KEY}{self.account_id}", json.dumps(data, ensure_ascii=False), ex=CACHE_TTL,
+            )
+        except Exception as e:
+            self._dirty = True
+            logger.warning(f"【{self.account_id}】保存会话列表失败: {e}")
+
+    def _put(self, conversation: dict) -> None:
+        self._items[conversation["cid"]] = conversation
+        self._dirty = True
 
     # ==================== 读 ====================
 
@@ -67,6 +108,21 @@ class ConversationStore:
             self._merge(conversations)
             self._refreshed_at = time.monotonic()
         self.loaded.set()
+
+    async def load_by_ids(self, client: "GoofishImClient", cids: list[str]) -> int:
+        """列表接口被限流时，用系统里记过的会话编号逐个查出来先顶上；返回取到几个"""
+        count = 0
+        for start in range(0, len(cids), PAGE_SIZE):
+            if start:
+                await asyncio.sleep(PAGE_GAP)
+            body = await client.get_conversations_by_ids(cids[start:start + PAGE_SIZE])
+            conversations = self._parse({"userConvs": body}, client.myid)
+            self._merge(conversations)
+            count += len(conversations)
+        logger.info(f"【{self.account_id}】按会话编号查了 {len(cids)} 个，取到 {count} 个")
+        if count:
+            self.loaded.set()
+        return count
 
     async def refresh(self, client: "GoofishImClient") -> None:
         """手动刷新：只查最新一页"""
@@ -136,7 +192,7 @@ class ConversationStore:
                 if not conversation.get("otherUserName"):
                     conversation = {**conversation, "otherUserName": old.get("otherUserName") or ""}
             if conversation != old:
-                self._items[conversation["cid"]] = conversation
+                self._put(conversation)
                 changed = True
         return changed
 
@@ -151,15 +207,15 @@ class ConversationStore:
         old = self._items.get(cid)
         if old:
             if _millis(message["time"]) > _millis(old["lastMessageTime"]):
-                self._items[cid] = {**old, **update, "unreadCount": (old.get("unreadCount") or 0) + unread}
+                self._put({**old, **update, "unreadCount": (old.get("unreadCount") or 0) + unread})
             return True
-        self._items[cid] = {
+        self._put({
             "cid": cid, "rawCid": cid,
             "otherUserId": "" if message["isSelf"] else message["senderId"],
             "otherUserName": "" if message["isSelf"] else message["senderName"],
             "otherUserAvatar": "", "itemId": "", "itemPic": "", "itemTitle": "", "buyerRemark": "",
             "orderTag": "", "orderTagStyle": "", **update, "unreadCount": unread,
-        }
+        })
         return False
 
     def apply_sent(self, cid: str, content: dict, created_at: int) -> None:
@@ -168,7 +224,7 @@ class ConversationStore:
             return
         rich = parse_rich_content(content)
         summary = "[图片]" if "image" in content else (rich or {}).get("text") or (content.get("text") or {}).get("text") or ""
-        self._items[cid] = {**self._items[cid], "lastMessageSummary": str(summary)[:50], "lastMessageTime": created_at}
+        self._put({**self._items[cid], "lastMessageSummary": str(summary)[:50], "lastMessageTime": created_at})
 
     async def complete(self, client: "GoofishImClient", cid: str) -> None:
         """新会话只查它自己，把买家和商品图补上"""
@@ -177,8 +233,8 @@ class ConversationStore:
 
     def clear_unread(self, cid: str) -> None:
         if cid in self._items:
-            self._items[cid] = {**self._items[cid], "unreadCount": 0}
+            self._put({**self._items[cid], "unreadCount": 0})
 
     def set_remark(self, cid: str, remark: str) -> None:
         if cid in self._items:
-            self._items[cid] = {**self._items[cid], "buyerRemark": remark}
+            self._put({**self._items[cid], "buyerRemark": remark})

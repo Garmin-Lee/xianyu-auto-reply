@@ -95,7 +95,6 @@ class GoofishImClient(ImTokenMixin, ImTransportMixin):
         self.on_sent: Optional[Callable[[str, Dict[str, Any], int], None]] = None
         self._puller = ImMessagePuller(
             account_id, self.myid, self._forward_push,
-            slow_interval=300, fast_interval=60,
             on_missed=self._align_push, on_page=self._on_page,
         )
         self._pull_task: Optional[asyncio.Task] = None

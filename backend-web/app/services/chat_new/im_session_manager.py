@@ -15,11 +15,12 @@ import time
 from typing import Any, Callable, Dict, List, Optional, Set
 
 from loguru import logger
-from sqlalchemy import select
+from sqlalchemy import func, select
 from starlette.websockets import WebSocket
 
 from common.db.session import async_session_maker
-from common.models import XYAccount
+from common.models import XYAccount, XYOrder
+from common.models.auto_reply_message_log import XYAutoReplyMessageLog
 from common.utils.cookie_refresh import is_account_session_cooled
 
 from .conversation_store import ConversationStore
@@ -31,9 +32,11 @@ KEEP_ALIVE_INTERVAL = 30
 # 连接失败后等多久再试：第一次 1 分钟，之后翻倍，最长 30 分钟
 RETRY_DELAY = 60
 MAX_RETRY_DELAY = 1800
-# 取会话列表失败（多半是被限流）后等多久再试，最多试几次
-LIST_RETRY_DELAY = 30
+# 取会话列表失败（多半是被限流）后等多久再试，之后翻倍；试得太勤反而一直解不开
+LIST_RETRY_DELAY = 900
 LIST_RETRIES = 6
+# 被限流时先用系统里记过的会话编号顶上，最多查多少个
+KNOWN_CONVERSATIONS = 60
 
 
 class ImSessionManager:
@@ -120,18 +123,44 @@ class ImSessionManager:
         task.add_done_callback(self._background.discard)
 
     async def _load_conversations(self, account_id: str, client: GoofishImClient) -> None:
-        """连上后在后台取一次列表，取到了通知网页"""
+        """连上后在后台取一次列表，取到了通知网页；重启前存过的先拿来用"""
+        store = self.store(account_id)
+        if not store.loaded.is_set() and await store.restore():
+            await self._broadcast(account_id, {"event": "conversations_changed"})
         for attempt in range(LIST_RETRIES):
             if attempt:
-                await asyncio.sleep(LIST_RETRY_DELAY * attempt)
+                await asyncio.sleep(LIST_RETRY_DELAY * 2 ** (attempt - 1))
             if self.clients.get(account_id) is not client:
                 return
             try:
-                await self.store(account_id).load(client)
+                await store.load(client)
                 await self._broadcast(account_id, {"event": "conversations_changed"})
                 return
             except Exception as e:
                 logger.warning(f"【{account_id}】取会话列表失败（第{attempt + 1}次）: {e}")
+            if not store.loaded.is_set():
+                try:
+                    await store.load_by_ids(client, await self._known_conversations(account_id))
+                    await self._broadcast(account_id, {"event": "conversations_changed"})
+                except Exception as e:
+                    logger.warning(f"【{account_id}】按会话编号取列表失败: {e}")
+
+    @staticmethod
+    async def _known_conversations(account_id: str) -> List[str]:
+        """订单和自动回复记录里出现过的会话编号，最近的在前"""
+        latest: Dict[str, Any] = {}
+        async with async_session_maker() as db:
+            for model, moment in ((XYOrder, XYOrder.placed_at), (XYAutoReplyMessageLog, XYAutoReplyMessageLog.created_at)):
+                rows = await db.execute(
+                    select(model.chat_id, func.max(moment))
+                    .where(model.account_id == account_id, model.chat_id.is_not(None), model.chat_id != "")
+                    .group_by(model.chat_id).order_by(func.max(moment).desc()).limit(KNOWN_CONVERSATIONS)
+                )
+                for chat_id, at in rows.all():
+                    if at and str(chat_id).split("@")[0].isdigit():
+                        cid = str(chat_id).split("@")[0]
+                        latest[cid] = max(latest.get(cid, at), at)
+        return sorted(latest, key=lambda cid: latest[cid], reverse=True)[:KNOWN_CONVERSATIONS]
 
     def _on_conversation_page(self, account_id: str, client: GoofishImClient, body: dict) -> None:
         if self.store(account_id).merge_page(body, client.myid):
@@ -155,6 +184,8 @@ class ImSessionManager:
                 raise
             except Exception as e:
                 logger.error(f"检查在线聊天连接失败: {e}")
+            for store in list(self._stores.values()):
+                await store.save()
             await asyncio.sleep(KEEP_ALIVE_INTERVAL)
 
     async def _connect_offline_accounts(self) -> None:

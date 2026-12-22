@@ -17,9 +17,12 @@ from loguru import logger
 
 from common.utils.xianyu_message_parser import extract_push_message_ids
 
-FAST_INTERVAL = 20  # 查会话列表太勤会被闲鱼限流，同一个账号的几条连接合在一起算
-SLOW_INTERVAL = 60
-MAX_BACKOFF = 120
+# 查会话列表太勤会被闲鱼限流，同一个账号的几条连接合在一起算；限流期间再去查，会一直解不开
+SLOW_INTERVAL = 300
+FAST_INTERVAL = 60
+FLOW_CONTROL_WAIT = 900
+MAX_BACKOFF = 600
+FLOW_CONTROL_CODE = "400600001"
 PUSH_GRACE_MS = 3000  # 推送正常时，刚发出的消息留给推送处理
 MAX_AGE_MS = 10 * 60 * 1000  # 断线太久的旧消息不再补，订单由定时补发处理
 CONVERSATION_LIMIT = 20
@@ -30,6 +33,10 @@ MAX_CURSOR = 9007199254740991
 # 发一个 LWP 请求并返回回执：(lwp, body) -> 回执
 Request = Callable[[str, list], Awaitable[dict]]
 Deliver = Callable[[dict], Awaitable[None]]
+
+
+class FlowControlled(RuntimeError):
+    """查得太勤，被闲鱼限流了"""
 
 
 def to_push_message(message: dict) -> dict:
@@ -110,14 +117,20 @@ class ImMessagePuller:
     async def run(self, request: Request, is_open: Callable[[], bool]) -> None:
         self.push_alive = True
         failures = 0
+        limited = False
         while is_open():
             interval = self._slow_interval if self.push_alive else self._fast_interval
-            await asyncio.sleep(max(interval, min(interval * 2 ** failures, MAX_BACKOFF)))
+            backoff = min(interval * 2 ** failures, MAX_BACKOFF)
+            await asyncio.sleep(FLOW_CONTROL_WAIT if limited else max(interval, backoff))
+            limited = False
             if not is_open():
                 return
             try:
                 await self.poll(request)
                 failures = 0
+            except FlowControlled:
+                limited = True
+                logger.warning(f"【{self.account_id}】查会话被闲鱼限流，{FLOW_CONTROL_WAIT // 60}分钟内不再查，期间只靠推送")
             except Exception as e:
                 failures = min(failures + 1, 5)
                 logger.warning(f"【{self.account_id}】主动拉取消息失败: {type(e).__name__}: {e}")
@@ -175,6 +188,8 @@ class ImMessagePuller:
     async def _query(request: Request, lwp: str, params: list) -> dict[str, Any]:
         reply = await request(lwp, params)
         body = reply.get("body")
+        if isinstance(body, dict) and body.get("code") == FLOW_CONTROL_CODE:
+            raise FlowControlled(lwp)
         if not isinstance(body, dict) or "reason" in body:
             raise RuntimeError(f"{lwp} code={reply.get('code')} {str(body)[:120]}")
         return body
