@@ -8,6 +8,14 @@ interface ReplyStats {
   yesterday_reply_count: number
 }
 
+export interface AccountTodayOrders {
+  account_id: string
+  name: string
+  avatar: string
+  orders: number
+  amount: number
+}
+
 export interface AdminDashboardData {
   accounts: { total_cookies: number; active_cookies: number; password_configured: number; today_accounts: number }
   keywords: { total_keywords: number; active_keywords: number }
@@ -16,7 +24,7 @@ export interface AdminDashboardData {
   cards: { total_cards: number }
   replies: ReplyStats
   online: { online_cookies: number }
-  'today-orders': { today_orders: number; today_shipped: number; today_pending: number; today_amount: number }
+  'today-orders': { today_orders: number; today_shipped: number; today_pending: number; today_amount: number; by_account?: AccountTodayOrders[] }
 }
 
 export const ADMIN_DASHBOARD_SECTIONS = [

@@ -17,6 +17,8 @@ from app.services.dashboard_stats_queries import (
     build_active_keyword_count,
     build_order_count_statement,
     build_today_account_count,
+    build_enabled_account_condition,
+    build_today_order_by_account_statement,
     build_today_order_summary_statement,
     build_today_start,
     build_today_user_count,
@@ -224,7 +226,37 @@ class DashboardStatsSectionsService:
             "today_shipped": int(row.today_shipped),
             "today_pending": int(row.today_pending),
             "today_amount": round(float(row.today_amount), 2),
+            "by_account": await self._load_today_orders_by_account(session, owner_id, today_start),
         }
+
+    async def _load_today_orders_by_account(
+        self, session: AsyncSession, owner_id: int | None, today_start: datetime,
+    ) -> list[dict]:
+        """当天有效订单数和金额按账号拆分：启用的账号没有订单也列出，已删除账号的订单归到「其他」"""
+        orders = build_today_order_by_account_statement(today_start, next_day_start(today_start))
+        accounts = select(
+            XYAccount.account_id, XYAccount.display_name, XYAccount.avatar,
+            build_enabled_account_condition().label("enabled"),
+        ).order_by(XYAccount.id)
+        if owner_id is not None:
+            orders = orders.where(XYOrder.owner_id == owner_id)
+            accounts = accounts.where(XYAccount.owner_id == owner_id)
+        counted = {row.account_id: (int(row.orders), float(row.amount)) for row in (await session.execute(orders)).all()}
+        result = []
+        for account in (await session.execute(accounts)).all():
+            count, amount = counted.pop(account.account_id, (0, 0.0))
+            if account.enabled or count:
+                result.append({
+                    "account_id": account.account_id, "name": account.display_name or account.account_id,
+                    "avatar": account.avatar or "", "orders": count, "amount": round(amount, 2),
+                })
+        other_orders = sum(count for count, _ in counted.values())
+        if other_orders:
+            result.append({
+                "account_id": "", "name": "其他", "avatar": "", "orders": other_orders,
+                "amount": round(sum(amount for _, amount in counted.values()), 2),
+            })
+        return result
 
     async def _load_today_agent_orders(self, session: AsyncSession, _owner_id: int | None, today_start: datetime) -> dict:
         """按发生时间统计当天代理订单，不附加状态或金额推测。"""

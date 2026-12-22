@@ -97,3 +97,15 @@ def build_today_order_summary_statement(today_start: datetime, today_end: dateti
             (XYOrder.status.notin_(CLOSED_ORDER_STATUSES), XYOrder.amount), else_=0,
         )), 0).label("today_amount"),
     ).select_from(XYOrder).where(XYOrder.placed_at >= today_start, XYOrder.placed_at < today_end)
+
+
+def build_today_order_by_account_statement(today_start: datetime, today_end: datetime) -> Select:
+    """与当天汇总同一口径，按账号统计有效订单数与金额。"""
+    return select(
+        XYOrder.account_id,
+        func.count().label("orders"),
+        func.coalesce(func.sum(XYOrder.amount), 0).label("amount"),
+    ).where(
+        XYOrder.placed_at >= today_start, XYOrder.placed_at < today_end,
+        XYOrder.status.notin_(CLOSED_ORDER_STATUSES),
+    ).group_by(XYOrder.account_id)
