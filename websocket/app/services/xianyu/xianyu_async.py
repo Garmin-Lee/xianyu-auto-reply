@@ -15,6 +15,7 @@ import time
 import os
 import sys
 import traceback
+from functools import partial
 import aiohttp
 from collections import defaultdict
 from typing import Dict, Optional, Tuple
@@ -38,6 +39,7 @@ from common.utils.xianyu_official_accounts import (
     normalize_goofish_user_id,
 )
 from app.services.xianyu.connection_health import ConnectionHealth, TokenRejected
+from common.services.im_message_puller import ImMessagePuller
 from app.services.xianyu.connection_manager import ConnectionManager, ConnectionState
 from app.services.xianyu.connection_errors import (
     is_network_connection_error, is_token_or_session_failure,
@@ -153,6 +155,9 @@ class XianyuAsync:
         self._lwp_responses = LwpResponses(self.cookie_id)
         self.health = ConnectionHealth(self)
         self.health_task = None
+        # 闲鱼不推送聊天消息时，自己定时去拉
+        self.puller = ImMessagePuller(self.cookie_id, self.myid, self._handle_pulled_message)
+        self.pull_task = None
         
         # Session
         self.session = None
@@ -691,6 +696,11 @@ class XianyuAsync:
         
         logger.info(f"【{self.cookie_id}】任务重置完成，可以立即创建新的心跳任务")
     
+    async def _handle_pulled_message(self, message: dict) -> None:
+        """主动拉取到的消息，和推送走同一套处理；自己发的不用处理"""
+        if self.ws and not self.puller.is_own(message):
+            self._create_tracked_task(self._handle_message_with_semaphore(message, self.ws))
+
     async def _handle_message_with_semaphore(self, message_data: dict, websocket):
         """带信号量的消息处理包装器，防止并发任务过多"""
         async with self.message_semaphore:
@@ -725,6 +735,7 @@ class XianyuAsync:
             if not hasattr(self, 'message_handler'):
                 from app.services.xianyu.message_handler import MessageHandler
                 self.message_handler = MessageHandler(self.cookie_id, self.myid)
+                self.message_handler.puller = self.puller
                 
                 # 设置消息处理回调
                 from app.services.xianyu.auto_reply_service import AutoReplyService
@@ -2855,6 +2866,9 @@ class XianyuAsync:
         if self.health_task and not self.health_task.done():
             tasks_to_cancel.append(('体检', self.health_task))
         
+        if self.pull_task and not self.pull_task.done():
+            tasks_to_cancel.append(('主动拉取', self.pull_task))
+        
         if self.token_refresh_task and not self.token_refresh_task.done():
             tasks_to_cancel.append(('Token刷新', self.token_refresh_task))
         
@@ -3126,6 +3140,12 @@ class XianyuAsync:
                             if self.health_task and not self.health_task.done():
                                 self.health_task.cancel()
                             self.health_task = asyncio.create_task(self.health.watch(websocket))
+                            if self.pull_task and not self.pull_task.done():
+                                self.pull_task.cancel()
+                            self.pull_task = asyncio.create_task(self.puller.run(
+                                partial(self.health.request, websocket),
+                                lambda ws=websocket: not self.connection_manager.is_ws_closed(ws),
+                            ))
                             
                             # 启动Token刷新任务
                             if not self.token_refresh_task or self.token_refresh_task.done():

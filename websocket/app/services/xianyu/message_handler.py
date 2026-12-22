@@ -39,6 +39,8 @@ class MessageHandler:
         self.cookie_id = cookie_id
         self.myid = myid or cookie_id  # 如果没有传入myid，使用cookie_id作为备选
         
+        self.puller = None  # 主动拉取消息，由 XianyuAsync 设置
+        
         # 消息去重
         self.processed_message_ids: Dict[str, float] = {}
         self.processed_message_ids_lock = asyncio.Lock()
@@ -623,6 +625,10 @@ class MessageHandler:
     async def _process_single_message(self, message: dict, websocket) -> bool:
         """处理单条消息（参照旧框架message_handler_core.py）"""
         try:
+            # 登记收到的推送，主动拉取时才知道哪些没推过来
+            if self.puller and not self.puller.is_pulled(message):
+                self.puller.note_push(message)
+
             # 提取消息ID进行去重
             message_id = self.extract_message_id(message)
             if message_id:

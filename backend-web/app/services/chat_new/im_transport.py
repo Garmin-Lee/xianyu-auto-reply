@@ -15,7 +15,6 @@ import aiohttp
 from loguru import logger
 
 from common.utils.xianyu_utils import generate_mid
-from .push_message_parser import PushMessageParser
 
 REQUEST_TIMEOUT = 20
 HEARTBEAT_INTERVAL = 15
@@ -343,26 +342,29 @@ class ImTransportMixin:
             if not data_list:
                 return
 
-            # 延迟初始化解析器
-            if not hasattr(self, "_push_parser"):
-                self._push_parser = PushMessageParser(self.account_id, self.myid)
-
             for sync_data in data_list:
                 if not isinstance(sync_data, dict) or "data" not in sync_data:
                     continue
                 decrypted = self._push_parser.decrypt_push_data(sync_data["data"])
-                if decrypted is None:
-                    continue
-                parsed = self._push_parser.parse(decrypted)
-                if parsed is None:
-                    continue
-                for cb in self._push_callbacks:
-                    try:
-                        await cb(parsed)
-                    except Exception as cb_e:
-                        logger.warning(f"【{self.account_id}】推送回调异常: {cb_e}")
+                if isinstance(decrypted, dict) and self._puller.note_push(decrypted):
+                    await self._forward_push(decrypted)
         except Exception as e:
             logger.warning(f"【{self.account_id}】处理推送消息异常: {e}")
+
+    async def _forward_push(self, message: dict) -> None:
+        """解析一条消息并转发给前端；推送的和主动拉取的都走这里"""
+        parsed = self._push_parser.parse(message)
+        if parsed is None:
+            return
+        for cb in self._push_callbacks:
+            try:
+                await cb(parsed)
+            except Exception as cb_e:
+                logger.warning(f"【{self.account_id}】推送回调异常: {cb_e}")
+
+    async def _pull_request(self, lwp: str, body: list) -> dict:
+        mid = generate_mid()
+        return await self._send_and_wait(mid, {"lwp": lwp, "headers": {"mid": mid}, "body": body})
 
     async def _heartbeat_loop(self):
         """心跳保活循环"""

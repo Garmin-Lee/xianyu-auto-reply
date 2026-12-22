@@ -15,6 +15,7 @@ from urllib.parse import urlencode
 import aiohttp
 from loguru import logger
 
+from common.services.im_message_puller import ImMessagePuller
 from common.utils.xianyu_message_parser import extract_sent_message_id
 from common.utils.xianyu_official_accounts import ensure_xianyu_message_recipient
 from common.utils.xianyu_utils import generate_device_id, generate_mid, generate_uuid, trans_cookies
@@ -31,6 +32,7 @@ from .im_transport import (
     ImRequestRejected as ImRequestRejected,
     ImTransportMixin,
 )
+from .push_message_parser import PushMessageParser
 from .rich_content import parse_rich_content
 
 WS_URL = "wss://wss-goofish.dingtalk.com/"
@@ -84,6 +86,10 @@ class GoofishImClient(ImTokenMixin, ImTransportMixin):
 
         # 推送消息回调列表（用于向前端 WebSocket 转发实时消息）
         self._push_callbacks: List = []
+        self._push_parser = PushMessageParser(account_id, self.myid)
+        # 闲鱼不推送聊天消息时，自己定时去拉
+        self._puller = ImMessagePuller(account_id, self.myid, self._forward_push)
+        self._pull_task: Optional[asyncio.Task] = None
 
     # ==================== 连接管理 ====================
 
@@ -154,6 +160,9 @@ class GoofishImClient(ImTokenMixin, ImTransportMixin):
 
             # 6. 启动心跳
             self._heartbeat_task = asyncio.create_task(self._heartbeat_loop())
+            self._pull_task = asyncio.create_task(
+                self._puller.run(self._pull_request, lambda: self.is_connected)
+            )
 
             return True
 
@@ -172,7 +181,7 @@ class GoofishImClient(ImTokenMixin, ImTransportMixin):
         self._registered = False
 
         # 取消后台任务
-        for task in [self._heartbeat_task, self._recv_task]:
+        for task in [self._heartbeat_task, self._recv_task, self._pull_task]:
             if task and not task.done():
                 task.cancel()
                 try:
@@ -182,6 +191,7 @@ class GoofishImClient(ImTokenMixin, ImTransportMixin):
 
         self._heartbeat_task = None
         self._recv_task = None
+        self._pull_task = None
 
         # 拒绝所有待处理请求
         for mid, future in self._pending.items():

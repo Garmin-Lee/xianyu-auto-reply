@@ -93,7 +93,7 @@ class ConnectionHealth:
             if result == OK:
                 self.rejections = 0
                 self.last_ok_at = time.time()
-                logger.info(f"【{self.xianyu.cookie_id}】体检通过，能正常收到消息")
+                logger.info(f"【{self.xianyu.cookie_id}】体检通过，{'推送正常' if self.xianyu.puller.push_alive else '暂无推送，正在主动拉取消息'}")
                 continue
             if self.xianyu.connection_manager.is_ws_closed(ws):
                 return
@@ -105,20 +105,25 @@ class ConnectionHealth:
             await ws.close()
             return
 
-    async def check(self, ws) -> str:
-        """查一条最新会话，只读，不影响未读和已读"""
+    async def request(self, ws, lwp: str, body: list) -> dict:
+        """在这条连接上发一个查询，返回回执"""
         mid = generate_mid()
         responses = self.xianyu._lwp_responses
         future = responses.register(ws, mid, CHECK_TIMEOUT)
         try:
-            await ws.send(json.dumps({
-                "lwp": "/r/Conversation/listNewestPagination",
-                "headers": {"mid": mid},
-                "body": [9007199254740991, 1],
-            }))
-            return classify_reply(await responses.wait(future, mid, CHECK_TIMEOUT))
-        except Exception as e:
+            await ws.send(json.dumps({"lwp": lwp, "headers": {"mid": mid}, "body": body}))
+            return await responses.wait(future, mid, CHECK_TIMEOUT)
+        except BaseException:
             responses.discard(future, mid)
+            raise
+
+    async def check(self, ws) -> str:
+        """查一条最新会话，只读，不影响未读和已读"""
+        try:
+            return classify_reply(await self.request(
+                ws, "/r/Conversation/listNewestPagination", [9007199254740991, 1],
+            ))
+        except Exception as e:
             logger.warning(f"【{self.xianyu.cookie_id}】体检没有收到回应: {type(e).__name__}: {e}")
             return NO_REPLY
 
