@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.xianyu.ai_reply_engine import get_ai_reply_engine
 from app.services.xianyu.ai_pre_reply import send_ai_pre_reply
+from app.services.xianyu.ai_reply_prompt import read_skus
 from app.services.xianyu.resource_manager import pause_manager
 from common.db.session import async_session_maker
 from common.models.auto_reply_message_log import XYAutoReplyMessageLog
@@ -48,7 +49,7 @@ class AutoReplyAiMixin:
             websocket: 当前 WebSocket，供 AI 生成前发送确认消息
             
         Returns:
-            AI回复内容,None表示不使用AI回复
+            AI回复内容；None表示不使用AI回复，继续默认回复；"EMPTY_REPLY"表示AI决定不回
         """
         reply_trace = self._reply_trace_var.get()
         try:
@@ -114,11 +115,11 @@ class AutoReplyAiMixin:
                         price = 0
                     
                     metadata = item.metadata_json or {}
-                    desc = metadata.get("detail", "") or metadata.get("description", "") or ""
                     item_info = {
                         "title": item.title or "未知商品",
                         "price": price,
-                        "desc": desc or "暂无商品描述",
+                        "skus": read_skus(metadata.get("detail")),
+                        "desc": str(metadata.get("description") or "").strip()[:800],
                         "ai_prompt": item.ai_prompt or "",
                     }
                 else:
@@ -126,14 +127,14 @@ class AutoReplyAiMixin:
                     item_info = {
                         "title": "商品信息获取失败",
                         "price": 0,
-                        "desc": "暂无商品描述",
+                        "desc": "",
                         "ai_prompt": "",
                     }
             else:
                 item_info = {
                     "title": "未知商品",
                     "price": 0,
-                    "desc": "暂无商品描述",
+                    "desc": "",
                     "ai_prompt": "",
                 }
 
@@ -146,7 +147,7 @@ class AutoReplyAiMixin:
                     send_ai_pre_reply, self.ai_pre_reply_receipts, self.xianyu_instance, websocket, chat_id,
                     send_user_id, item_id or "", reply_trace,
                 )
-            reply = await ai_engine.generate_reply(
+            result = await ai_engine.generate_reply(
                 message=send_message,
                 item_info=item_info,
                 chat_id=chat_id,
@@ -154,22 +155,29 @@ class AutoReplyAiMixin:
                 user_id=send_user_id,
                 item_id=item_id or "",
                 db_session=session,
-                skip_wait=True,
                 before_generation=before_generation,
             )
-            
-            if reply:
-                logger.info(f"【{self.cookie_id}】AI回复生成成功: {reply[:50]}...")
+            if result is not None and reply_trace is not None:
+                reply_trace["reply_strategy"] = "ai"
+                reply_trace["matched_rule_type"] = "ai"
+                reply_trace.setdefault("context_snapshot", {})["ai_note"] = result.note
+
+            if result is not None and not result.reply:
+                if reply_trace is not None:
+                    reply_trace["process_status"] = "skipped"
+                    reply_trace["decision_reason"] = "ai_merged" if result.merged else "ai_no_reply"
+                return "EMPTY_REPLY"
+
+            if result is not None:
+                reply = result.reply
                 if reply_trace is not None:
                     reply_trace["_check_ai_pause_before_send"] = ai_settings.get("manual_reply_ai_pause_enabled", False)
-                    reply_trace["reply_strategy"] = "ai"
-                    reply_trace["matched_rule_type"] = "ai"
                     reply_trace["reply_mode"] = "text"
                     reply_trace["reply_text"] = reply
                     reply_trace["reply_segments"] = self._build_text_reply_segments(reply)
                 return reply
 
-            logger.info(f"【{self.cookie_id}】AI回复生成失败或返回空")
+            logger.info(f"【{self.cookie_id}】AI回复生成失败或已被人工接管")
             return None
             
         except Exception as e:

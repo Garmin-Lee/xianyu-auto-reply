@@ -3930,16 +3930,12 @@ export function Accounts() {
 
                   {/* 自定义提示词 */}
                   <div className="input-group">
-                    <label className="input-label">自定义提示词 (JSON格式)</label>
+                    <label className="input-label">提示词</label>
                     <textarea
                       value={aiCustomPrompts}
                       onChange={(e) => setAiCustomPrompts(e.target.value)}
-                      className="input-ios h-24 resize-none font-mono text-xs"
-                      placeholder='{"classify": "分类提示词", "price": "议价提示词", "tech": "技术提示词", "default": "默认提示词"}'
+                      className="input-ios h-80 resize-y text-sm leading-6"
                     />
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                      留空使用系统默认提示词
-                    </p>
                   </div>
 
                   {/* 配置提示 */}

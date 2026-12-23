@@ -179,6 +179,9 @@ class AutoReplyService(
                     session, send_user_name, send_user_id, send_message, item_id, chat_id,
                     websocket=websocket,
                 )
+                if ai_reply == "EMPTY_REPLY":
+                    # AI 看过了决定不回，不再发默认回复；原因已写入日志
+                    return None
                 if ai_reply:
                     return ai_reply
                 if pause_manager.is_chat_paused(chat_id, self.cookie_id):

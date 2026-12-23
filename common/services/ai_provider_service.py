@@ -8,6 +8,7 @@ AI服务商工具
 """
 from __future__ import annotations
 
+import os
 from typing import Any
 
 import httpx
@@ -16,6 +17,7 @@ from loguru import logger
 
 DEFAULT_AI_BASE_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
 DEFAULT_AI_PROVIDER_TYPE = "openai_compatible"
+AI_API_KEY_REFERENCE = "env:AI_API_KEY"
 VALID_AI_PROVIDER_TYPES = {
     "openai_compatible",
     "anthropic",
@@ -40,6 +42,21 @@ AI_PROVIDER_DEFAULT_BASE_URLS = {
 def clean_ai_text(value: Any) -> str:
     """清理AI配置文本中的危险换行和首尾空白"""
     return str(value or "").replace("\r", "").replace("\n", "").strip()
+
+
+def resolve_ai_api_key(api_key: Any, base_url: Any) -> str:
+    """取出实际使用的密钥。
+
+    写成 env:AI_API_KEY 时从服务器环境变量读取，密钥不进数据库和网页，
+    并且只用于 AI_API_BASE_URL 指定的地址，改了地址就不会带出去。
+    """
+    key = clean_ai_text(api_key)
+    if key != AI_API_KEY_REFERENCE:
+        return key
+    allowed = clean_ai_text(os.getenv("AI_API_BASE_URL")).rstrip("/")
+    if not allowed or clean_ai_text(base_url).rstrip("/") != allowed:
+        return ""
+    return clean_ai_text(os.getenv("AI_API_KEY"))
 
 
 def normalize_ai_provider_type(
@@ -150,8 +167,8 @@ def normalize_ai_settings(settings: dict[str, Any] | None) -> dict[str, Any]:
         payload.get("model_name"),
     )
     payload["provider_type"] = provider_type
-    payload["api_key"] = clean_ai_text(payload.get("api_key"))
     payload["base_url"] = clean_ai_text(payload.get("base_url")) or get_default_ai_base_url(provider_type)
+    payload["api_key"] = resolve_ai_api_key(payload.get("api_key"), payload["base_url"])
     payload["model_name"] = clean_ai_text(payload.get("model_name")) or "qwen-plus"
     return payload
 

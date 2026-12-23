@@ -56,6 +56,8 @@ const DECISION_REASON_LABELS: Record<string, string> = {
   default_reply_once: '默认回复仅回复一次',
   default_reply_buyer_ordered: '买家已下单，不发默认回复',
   manual_reply_ai_paused: '人工回复后暂停 AI',
+  ai_no_reply: 'AI 判断不回',
+  ai_merged: '和后一条一起处理',
 }
 
 function buildStrategyLabel(log: AutoReplyLogItem) {
