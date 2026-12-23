@@ -820,7 +820,7 @@ class AIReplyEngine:
 
                 texts = [text for _, text in self._pending[key]]
                 if not needs_reply(texts):
-                    return AIReplyResult("", "只有图片或表情")
+                    return AIReplyResult("", "没有文字内容")
 
                 orders = await self._load_orders(db_session, cookie_id, user_id)
                 if orders and orders[0][0] == "refunding":

@@ -144,6 +144,9 @@ def build_messages(
     """拼出发给模型的消息。orders 为（状态，规格），最近的在前。"""
     skus = item.get("skus") or []
     price = "；".join(f"{name} {value}元" for name, value in skus) or f"{item.get('price') or '未知'}元"
+    amounts = sorted({float(value) for _, value in skus if re.fullmatch(r"\d+(\.\d+)?", value)})
+    if len(amounts) > 1:
+        price += f"（最低 {amounts[0]:g}元，最高 {amounts[-1]:g}元）"
     order_text = "；".join(
         ORDER_STATUS_TEXT.get(status, status) + (f"（{spec}）" if spec else "") for status, spec in orders
     )
